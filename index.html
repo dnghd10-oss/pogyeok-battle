@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포격 대작전</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- 처음 불러오는 중 (스크립트가 안 돌면 이 화면이 계속 보임) -->
+  <section id="scr-loading" class="screen active">
+    <div class="panel narrow center">
+      <h1 class="logo">포격 대작전</h1>
+      <p>불러오는 중...</p>
+      <p class="muted small">이 화면에서 넘어가지 않으면 js 폴더가 index.html과 같은 곳에 있는지 확인해 주세요.</p>
+    </div>
+  </section>
+
+  <!-- 설정 안내 (Supabase 미설정) -->
+  <section id="scr-setup" class="screen">
+    <div class="panel narrow center">
+      <h1 class="logo">포격 대작전</h1>
+      <p>온라인 대전을 하려면 선생님이 <code>js/config.js</code>에 Supabase 주소와 키를 넣어야 해요.<br>자세한 방법은 README.md를 확인해 주세요.</p>
+      <p class="muted">설정 전에도 한 컴퓨터에서 번갈아 하는 연습 모드는 할 수 있어요.</p>
+      <button class="btn primary" data-go="practice">연습 모드</button>
+    </div>
+  </section>
+
+  <!-- 로그인 -->
+  <section id="scr-login" class="screen">
+    <div class="panel narrow center">
+      <h1 class="logo">포격 대작전</h1>
+      <p class="muted">학번과 이름으로 들어와요. 처음이면 자동으로 가입돼요.</p>
+      <form id="login-form" class="form">
+        <label>학번 <input id="in-no" inputmode="numeric" autocomplete="off" placeholder="예: 10101" required></label>
+        <label>이름 <input id="in-name" autocomplete="off" placeholder="예: 홍길동" maxlength="10" required></label>
+        <button class="btn primary big" type="submit" id="btn-login">시작하기</button>
+        <p id="login-err" class="err"></p>
+      </form>
+      <button class="btn link" data-go="practice">로그인 없이 연습 모드</button>
+    </div>
+  </section>
+
+  <!-- 대기실 -->
+  <section id="scr-lobby" class="screen">
+    <header class="topbar">
+      <div class="me">
+        <canvas id="me-face" class="face"></canvas>
+        <div><b id="me-name"></b><div class="muted small" id="me-score"></div></div>
+      </div>
+      <nav>
+        <button class="btn primary" id="btn-create">방 만들기</button>
+        <button class="btn" data-go="char">내 캐릭터</button>
+        <button class="btn" data-go="rank">랭킹</button>
+        <button class="btn" data-go="practice">연습 모드</button>
+        <button class="btn ghost" id="btn-logout">로그아웃</button>
+      </nav>
+    </header>
+    <div class="panel">
+      <h2>게임 방 <span class="muted small" id="lobby-online"></span></h2>
+      <div id="room-list" class="room-list"></div>
+    </div>
+  </section>
+
+  <!-- 방 만들기 -->
+  <div id="dlg-create" class="modal hidden">
+    <div class="panel narrow">
+      <h2>방 만들기</h2>
+      <div class="field"><span>모드</span><div class="seg" id="sel-size">
+        <button data-v="1" class="on">1:1 개인전</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button>
+      </div></div>
+      <div class="field"><span>지형</span><div class="seg" id="sel-map">
+        <button data-v="random" class="on">랜덤</button><button data-v="desert">사막</button><button data-v="jungle">밀림</button><button data-v="glacier">빙하</button>
+      </div></div>
+      <p class="muted small" id="create-note">1:1은 개인전 랭킹, 2:2 이상은 팀전 포인트에 반영돼요.</p>
+      <div class="row end"><button class="btn ghost" id="btn-create-cancel">취소</button><button class="btn primary" id="btn-create-ok">만들기</button></div>
+    </div>
+  </div>
+
+  <!-- 캐릭터 -->
+  <section id="scr-char" class="screen">
+    <div class="panel">
+      <h2>내 캐릭터</h2>
+      <div id="char-picker"></div>
+      <div class="row end"><button class="btn" data-go="lobby">돌아가기</button></div>
+    </div>
+  </section>
+
+  <!-- 랭킹 -->
+  <section id="scr-rank" class="screen">
+    <div class="panel">
+      <div class="row between"><h2>랭킹</h2><button class="btn" data-go="lobby">돌아가기</button></div>
+      <div class="seg" id="rank-tab"><button data-v="solo" class="on">개인전 (1:1)</button><button data-v="team">팀전</button></div>
+      <p class="muted small" id="rank-note"></p>
+      <div id="rank-table"></div>
+    </div>
+  </section>
+
+  <!-- 방 -->
+  <section id="scr-room" class="screen">
+    <div class="panel">
+      <div class="row between">
+        <div><h2 id="room-title"></h2><div class="muted small" id="room-info"></div></div>
+        <button class="btn ghost" id="btn-room-leave">나가기</button>
+      </div>
+      <div id="room-host-opts" class="row wrap hidden">
+        <div class="seg small" id="room-size"><button data-v="1">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button></div>
+        <div class="seg small" id="room-map"><button data-v="random">랜덤</button><button data-v="desert">사막</button><button data-v="jungle">밀림</button><button data-v="glacier">빙하</button></div>
+      </div>
+      <div class="teams">
+        <div class="team red"><h3>빨강팀</h3><div id="slots-0" class="slots"></div></div>
+        <div class="vs">VS</div>
+        <div class="team blue"><h3>파랑팀</h3><div id="slots-1" class="slots"></div></div>
+      </div>
+      <h3>내 캐릭터</h3>
+      <div id="room-picker"></div>
+      <div class="row end">
+        <span class="muted small" id="room-msg"></span>
+        <button class="btn" id="btn-team">팀 바꾸기</button>
+        <button class="btn" id="btn-ready">준비</button>
+        <button class="btn primary hidden" id="btn-start">게임 시작</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 연습 모드 설정 -->
+  <section id="scr-practice" class="screen">
+    <div class="panel narrow">
+      <h2>연습 모드</h2>
+      <p class="muted">한 컴퓨터에서 번갈아 조작해요. 랭킹에는 반영되지 않아요.</p>
+      <div class="field"><span>인원</span><div class="seg" id="pr-size"><button data-v="1" class="on">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button></div></div>
+      <div class="field"><span>지형</span><div class="seg" id="pr-map"><button data-v="random" class="on">랜덤</button><button data-v="desert">사막</button><button data-v="jungle">밀림</button><button data-v="glacier">빙하</button></div></div>
+      <h3>빨강팀 캐릭터</h3><div id="pr-picker-0"></div>
+      <h3>파랑팀 캐릭터</h3><div id="pr-picker-1"></div>
+      <div class="row end"><button class="btn ghost" id="btn-pr-back">돌아가기</button><button class="btn primary" id="btn-pr-start">시작</button></div>
+    </div>
+  </section>
+
+  <!-- 게임 -->
+  <section id="scr-game" class="screen">
+    <div class="hud">
+      <div class="hud-team red" id="hud-0"></div>
+      <div class="hud-mid">
+        <div id="hud-turn"></div>
+        <div class="hud-sub"><span id="hud-map"></span><span id="hud-timer"></span><span id="hud-wind"></span></div>
+      </div>
+      <div class="hud-team blue" id="hud-1"></div>
+    </div>
+    <div class="canvas-wrap"><canvas id="cv" tabindex="0"></canvas>
+      <div id="banner" class="banner hidden"></div>
+    </div>
+    <div class="controls">
+      <div class="cgroup">
+        <button class="btn icon" id="c-left" aria-label="왼쪽 이동">◀</button>
+        <button class="btn icon" id="c-right" aria-label="오른쪽 이동">▶</button>
+        <span class="lbl">이동</span><div class="gauge"><div id="g-fuel" class="fill fuel"></div></div>
+      </div>
+      <div class="cgroup">
+        <button class="btn icon" id="c-up" aria-label="각도 올리기">▲</button>
+        <button class="btn icon" id="c-down" aria-label="각도 내리기">▼</button>
+        <button class="btn primary fire" id="c-fire">꾹 눌러 발사</button>
+        <span class="lbl">힘</span><div class="gauge"><div id="g-pow" class="fill pow"></div><div id="g-last" class="mark hidden"></div></div>
+      </div>
+      <div class="cgroup">
+        <button class="btn ghost" id="c-quit">나가기</button>
+      </div>
+    </div>
+    <p class="muted small center help">←→ 이동 · ↑↓ 각도 · 스페이스바를 누르고 있다가 떼면 발사 · 화면 끌기, A·D 키, 미니맵 클릭으로 맵 둘러보기</p>
+
+    <div id="dlg-result" class="modal hidden">
+      <div class="panel">
+        <h2 id="res-title"></h2>
+        <div id="res-table"></div>
+        <p class="muted small" id="res-note"></p>
+        <div class="row end"><button class="btn primary" id="btn-res-ok">확인</button></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
