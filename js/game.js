@@ -106,8 +106,8 @@
       key: "popcorn",
       name: "\uD31D\uCF58",
       role: "\uC0B0\uD0C4\uD615",
-      desc: "\uAF2C\uB9C8 \uBBF8\uC0AC\uC77C 5\uBC1C \uBD80\uCC44\uAF34 \xB7 \uBC1C\uB2F9 \uD53C\uD574 7",
-      dmg: 7,
+      desc: "\uAF2C\uB9C8 \uBBF8\uC0AC\uC77C 6\uBC1C \uBD80\uCC44\uAF34 \xB7 \uB9DE\uC740 \uBC1C \uC218\uC5D0 \uB530\uB77C 3\uBC1C 15, 4\uBC1C 18, 5\uBC1C 22, 6\uBC1C 28",
+      dmg: 5,
       R: 14,
       crater: 19,
       pr: 2.5,
@@ -117,7 +117,9 @@
       ms: 0.6,
       mb: "#888780",
       mt: "#EF9F27",
-      spread: [-7, -3.5, 0, 3.5, 7]
+      spread: [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5],
+      // 한 번 쏠 때 같은 캐릭터가 맞은 발 수별 누적 피해 (1발 5, 2발 10, 3발 15, 4발 18, 5발 22, 6발 28)
+      volley: [0, 5, 10, 15, 18, 22, 28]
     },
     {
       key: "pin",
@@ -447,8 +449,30 @@
         });
       }
       this.shooter = p;
+      this.volleyHits = {};
       this.phase = "flying";
       return true;
+    }
+    // 미리 계산: 이 각도와 힘으로 쏘면 어디에 떨어질까 (컴퓨터 상대용, 게임 상태는 바꾸지 않음)
+    predict(p, ang, power) {
+      const t = TYPES[p.type], d = this.dir(p);
+      const vmax = Math.sqrt(this.W * 0.95 * GRAVITY);
+      const v = Math.max(0, Math.min(100, power)) / 100 * vmax, a = ang * Math.PI / 180;
+      const [px, py] = this.pivot(p);
+      const s = { x: px + Math.cos(a) * t.len * d, y: py - Math.sin(a) * t.len, vx: Math.cos(a) * v * d, vy: -Math.sin(a) * v };
+      for (let age = 1; age < 3e3; age++) {
+        s.vx += this.wind * 12e-4 * this.map.wm;
+        s.vy += GRAVITY;
+        s.x += s.vx;
+        s.y += s.vy;
+        if (s.x < 0 || s.x >= this.W || s.y > VH + 10) return { x: s.x, y: s.y, out: true };
+        if (s.y >= 0 && this.solid(s.x, s.y)) return { x: s.x, y: s.y };
+        for (const q of this.players) {
+          if (!this.alive(q) || q === p && age < 25) continue;
+          if (Math.abs(s.x - q.x) < 16 + t.pr && s.y > q.y - TYPES[q.type].h - t.pr && s.y < q.y + 2) return { x: s.x, y: s.y, hit: q };
+        }
+      }
+      return { x: s.x, y: s.y, out: true };
     }
     stepShot(s) {
       s.vx += this.wind * 12e-4 * this.map.wm;
@@ -485,6 +509,11 @@
         let dmg = 0;
         if (d <= t.R * 0.5 + 12) dmg = t.dmg;
         else if (d <= t.R + 16) dmg = Math.round(t.dmg * 0.5);
+        if (dmg && t.volley) {
+          const k = Math.min((this.volleyHits[p.idx] || 0) + 1, t.volley.length - 1);
+          this.volleyHits[p.idx] = k;
+          dmg = t.volley[k] - t.volley[k - 1];
+        }
         if (dmg) this.damage(p, dmg, shooter);
       }
       this.fx.push({ x: cx, y: cy, r: R, t: 18 });
@@ -1371,6 +1400,28 @@
     if (error) throw new Error(error.message);
     return data;
   }
+  async function listRooms() {
+    const { data, error } = await sb.from("pg_rooms_live").select("id,host,host_name,title,size,map,count,started").limit(60);
+    if (error) throw new Error(/pg_rooms_live/.test(error.message) ? "\uBC29 \uBAA9\uB85D \uAE30\uB2A5\uC774 \uC544\uC9C1 \uC124\uCE58\uB418\uC9C0 \uC54A\uC558\uC5B4\uC694. \uC120\uC0DD\uB2D8\uC774 supabase/update-rooms.sql \uC744 \uC2E4\uD589\uD574\uC57C \uD574\uC694." : error.message);
+    return data;
+  }
+  async function findRoom(id) {
+    const { data, error } = await sb.from("pg_rooms_live").select("id,host,host_name,title,size,map,count,started").eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  async function upsertRoom(r) {
+    const { error } = await sb.rpc("pg_room_upsert", { p_id: r.id, p_title: r.title, p_size: r.size, p_map: r.map, p_count: r.count, p_started: r.started });
+    if (error) {
+      console.warn("room upsert failed", error.message);
+      return error.message;
+    }
+    return null;
+  }
+  async function closeRoom(id) {
+    const { error } = await sb.rpc("pg_room_close", { p_id: id });
+    if (error) console.warn("room close failed", error.message);
+  }
   var PresenceChannel = class {
     constructor(name, key, onSync, onMsg) {
       this.state = null;
@@ -1414,12 +1465,53 @@
       }
     }
   };
-  function lobbyChannel(uid, onSync) {
-    return new PresenceChannel("pg-lobby", uid, onSync, null);
-  }
   function roomChannel(roomId, uid, onSync, onMsg) {
     return new PresenceChannel("pg-room-" + roomId, uid, onSync, onMsg);
   }
+
+  // src/ai.js
+  var AI_LEVELS = {
+    easy: { name: "\uC26C\uC6C0", angNoise: 7, powNoise: 9, learn: 0.85, think: 1400 },
+    normal: { name: "\uBCF4\uD1B5", angNoise: 3, powNoise: 4.5, learn: 0.7, think: 1100 },
+    hard: { name: "\uC5B4\uB824\uC6C0", angNoise: 1, powNoise: 1.4, learn: 0.6, think: 800 }
+  };
+  var AiPlayer = class {
+    constructor(level = "normal") {
+      this.level = AI_LEVELS[level] ? level : "normal";
+      this.miss = 1;
+      this.lastTarget = null;
+    }
+    // 이번 차례에 쏠 각도와 힘 정하기
+    plan(b, me) {
+      const L = AI_LEVELS[this.level];
+      const enemies = b.players.filter((q) => q.team !== me.team && b.alive(q));
+      if (!enemies.length) return { ang: 45, power: 50 };
+      const tgt = enemies.reduce((a, q) => Math.abs(q.x - me.x) < Math.abs(a.x - me.x) ? q : a);
+      if (this.lastTarget !== tgt) {
+        this.miss = 1;
+        this.lastTarget = tgt;
+      }
+      const tx = tgt.x, ty = tgt.y - TYPES[tgt.type].h / 2, R = TYPES[me.type].R;
+      let best = null;
+      for (let ang = 15; ang <= 80; ang += 5) {
+        for (let pw = 15; pw <= 100; pw += 1.5) {
+          const r = b.predict(me, ang, pw);
+          let score = r.hit === tgt ? 0 : Math.hypot(r.x - tx, (r.y - ty) * 0.7);
+          if (r.out && r.hit !== tgt) score += 400;
+          if (Math.hypot(r.x - me.x, r.y - (me.y - 15)) < R + 25) score += 2e3;
+          score += Math.abs(ang - 50) * 0.15;
+          if (!best || score < best.score) best = { ang, power: pw, score };
+        }
+      }
+      const rnd = () => Math.random() * 2 - 1;
+      const k = this.miss;
+      this.miss = Math.max(0.35, this.miss * L.learn);
+      return {
+        ang: Math.max(5, Math.min(85, Math.round(best.ang + rnd() * L.angNoise * k))),
+        power: Math.max(5, Math.min(100, best.power + rnd() * L.powNoise * k))
+      };
+    }
+  };
 
   // src/app.js
   var $ = (id) => document.getElementById(id);
@@ -1434,15 +1526,19 @@
     me: null,
     // { uid, profile }
     look: { type: 0, eye: 1, hat: 0 },
-    lobby: null,
-    lobbyMembers: [],
+    rooms: [],
+    // 대기실 방 목록 (데이터베이스에서 읽음)
+    lobbyTimer: null,
     room: null,
     game: null,
-    practiceCfg: { size: 1, map: "random", looks: [{ type: 0, eye: 1, hat: 1 }, { type: 2, eye: 3, hat: 4 }] }
+    practiceCfg: { vs: "ai", level: "normal", size: 1, map: "random", looks: [{ type: 0, eye: 1, hat: 1 }, { type: 2, eye: 3, hat: 4 }] }
   };
   function show(id) {
     document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === "scr-" + id));
     window.scrollTo(0, 0);
+    clearInterval(S.lobbyTimer);
+    S.lobbyTimer = null;
+    if (id === "lobby" && S.online && S.me) S.lobbyTimer = setInterval(loadRooms, 4e3);
   }
   var toastTimer = null;
   function toast(msg, ms = 2600) {
@@ -1553,10 +1649,8 @@
     }
   });
   $("btn-logout").onclick = async () => {
-    if (S.lobby) {
-      S.lobby.leave();
-      S.lobby = null;
-    }
+    clearInterval(S.lobbyTimer);
+    S.lobbyTimer = null;
     await logout();
     S.me = null;
     show("login");
@@ -1591,23 +1685,64 @@
     }
     show("lobby");
     renderMe();
-    if (!S.lobby) {
-      S.lobby = lobbyChannel(S.me.uid, (m) => {
-        S.lobbyMembers = m;
-        renderRooms();
-      });
-      try {
-        await S.lobby.join({ uid: S.me.uid, name: S.me.profile.name, room: null, joinedAt: Date.now() });
-      } catch (e) {
-        toast(e.message, 5e3);
-      }
+    loadRooms();
+  }
+  var loadingRooms = false;
+  async function loadRooms() {
+    if (loadingRooms || !S.me) return;
+    loadingRooms = true;
+    try {
+      S.rooms = await listRooms();
+      S.roomsErr = null;
+    } catch (e) {
+      S.roomsErr = e.message;
+    } finally {
+      loadingRooms = false;
     }
     renderRooms();
   }
+  $("btn-refresh").onclick = () => {
+    loadRooms();
+    toast("\uBC29 \uBAA9\uB85D\uC744 \uC0C8\uB85C \uBD88\uB7EC\uC654\uC5B4\uC694.", 1200);
+  };
+  $("btn-code").onclick = () => joinByCode();
+  $("in-code").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") joinByCode();
+  });
+  async function joinByCode() {
+    const code = $("in-code").value.trim().toLowerCase();
+    if (!code) {
+      toast("\uBC29 \uCF54\uB4DC\uB97C \uC785\uB825\uD574 \uC8FC\uC138\uC694.");
+      return;
+    }
+    try {
+      const r = await findRoom(code);
+      if (!r) {
+        toast("\uADF8 \uCF54\uB4DC\uC758 \uBC29\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4\uC694. \uCF54\uB4DC\uB97C \uB2E4\uC2DC \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
+        return;
+      }
+      if (r.started) {
+        toast("\uC774\uBBF8 \uACBD\uAE30 \uC911\uC778 \uBC29\uC774\uC5D0\uC694.");
+        return;
+      }
+      if (r.count >= r.size * 2) {
+        toast("\uBC29\uC774 \uAC00\uB4DD \uCC3C\uC5B4\uC694.");
+        return;
+      }
+      $("in-code").value = "";
+      enterRoom(r.id, false, null);
+    } catch (e) {
+      toast(e.message, 4e3);
+    }
+  }
   function renderRooms() {
     const list = $("room-list");
-    const rooms = S.lobbyMembers.filter((m) => m.room).map((m) => ({ ...m.room, hostUid: m.uid, hostName: m.name }));
-    $("lobby-online").textContent = `\uC811\uC18D ${S.lobbyMembers.length}\uBA85`;
+    const rooms = S.rooms.map((r) => ({ ...r, hostName: r.host_name }));
+    $("lobby-online").textContent = `\uBC29 ${rooms.length}\uAC1C`;
+    if (S.roomsErr) {
+      list.innerHTML = `<div class="empty err">${esc(S.roomsErr)}</div>`;
+      return;
+    }
     if (!rooms.length) {
       list.innerHTML = '<div class="empty">\uC544\uC9C1 \uB9CC\uB4E4\uC5B4\uC9C4 \uBC29\uC774 \uC5C6\uC5B4\uC694. "\uBC29 \uB9CC\uB4E4\uAE30"\uB85C \uCCAB \uBC29\uC744 \uB9CC\uB4E4\uC5B4 \uBCF4\uC138\uC694.</div>';
       return;
@@ -1619,7 +1754,7 @@
       card.className = "room-card";
       card.innerHTML = `<b>${esc(r.title)}</b>
       <div><span class="tag ${r.size === 1 ? "solo" : "team"}">${sizeLabel(r.size)}</span><span class="tag">${mapLabel(r.map)}</span>${r.started ? '<span class="tag playing">\uACBD\uAE30 \uC911</span>' : ""}</div>
-      <div class="muted small">\uBC29\uC7A5 ${esc(r.hostName)} \xB7 ${r.count}/${need}\uBA85</div>`;
+      <div class="muted small">\uBC29\uC7A5 ${esc(r.hostName)} \xB7 ${r.count}/${need}\uBA85 \xB7 \uCF54\uB4DC <span class="room-code">${esc(r.id.toUpperCase())}</span></div>`;
       const btn = document.createElement("button");
       btn.className = "btn primary";
       btn.textContent = r.started ? "\uACBD\uAE30 \uC911" : full ? "\uAC00\uB4DD \uCC38" : "\uC785\uC7A5";
@@ -1714,12 +1849,26 @@
       room.ch.update({ type: lk.type, eye: lk.eye, hat: lk.hat });
       room.my = room.ch.state;
     });
-    if (isHost) publishRoom();
+    if (isHost) {
+      publishRoom();
+      room.heartbeat = setInterval(publishRoom, 1e4);
+    } else {
+      setTimeout(() => {
+        if (S.room === room && !room.sawHost) {
+          toast("\uBC29\uC7A5\uC774 \uC5C6\uB294 \uBC29\uC774\uC5D0\uC694. \uB300\uAE30\uC2E4\uB85C \uB3CC\uC544\uAC08\uAC8C\uC694.");
+          leaveRoom();
+        }
+      }, 5e3);
+    }
   }
-  function publishRoom() {
+  async function publishRoom() {
     const r = S.room;
-    if (!r || !r.isHost || !S.lobby) return;
-    S.lobby.update({ room: { id: r.id, title: r.cfg.title, size: r.cfg.size, map: r.cfg.map, count: r.members.length || 1, started: r.started } });
+    if (!r || !r.isHost || !r.cfg) return;
+    const err = await upsertRoom({ id: r.id, title: r.cfg.title, size: r.cfg.size, map: r.cfg.map, count: r.members.length || 1, started: r.started });
+    if (err && !r.warned) {
+      r.warned = true;
+      toast(/pg_room_upsert|function/i.test(err) ? "\uBC29\uC774 \uB300\uAE30\uC2E4 \uBAA9\uB85D\uC5D0 \uC62C\uB77C\uAC00\uC9C0 \uC54A\uC558\uC5B4\uC694. \uC120\uC0DD\uB2D8\uC774 supabase/update-rooms.sql \uC744 \uC2E4\uD589\uD574\uC57C \uD574\uC694. (\uBC29 \uCF54\uB4DC\uB85C\uB294 \uB4E4\uC5B4\uC62C \uC218 \uC788\uC5B4\uC694)" : "\uBC29 \uBAA9\uB85D \uB4F1\uB85D \uC2E4\uD328: " + err + " (\uBC29 \uCF54\uB4DC\uB85C\uB294 \uB4E4\uC5B4\uC62C \uC218 \uC788\uC5B4\uC694)", 8e3);
+    }
   }
   function onRoomSync(room, members) {
     if (S.room !== room) return;
@@ -1789,7 +1938,7 @@
     const room = S.room;
     if (!room || !room.cfg) return;
     const cfg = room.cfg, size = cfg.size;
-    $("room-title").textContent = cfg.title;
+    $("room-title").innerHTML = `${esc(cfg.title)} <span class="room-code" title="\uCE5C\uAD6C\uC5D0\uAC8C \uC54C\uB824 \uC8FC\uBA74 \uCF54\uB4DC\uB85C \uB4E4\uC5B4\uC62C \uC218 \uC788\uC5B4\uC694">${esc(room.id.toUpperCase())}</span>`;
     $("room-info").textContent = `${sizeLabel(size)} \xB7 \uC9C0\uD615 ${mapLabel(cfg.map)} \xB7 ${size === 1 ? "\uAC1C\uC778\uC804 \uB7AD\uD0B9 \uBC18\uC601" : "\uD300\uC804 \uD3EC\uC778\uD2B8 \uBC18\uC601"}`;
     $("room-host-opts").classList.toggle("hidden", !room.isHost);
     if (room.isHost) {
@@ -1884,11 +2033,12 @@
   function leaveRoom() {
     const room = S.room;
     if (room) {
+      clearInterval(room.heartbeat);
+      if (room.isHost) closeRoom(room.id);
       room.ch.leave();
       S.room = null;
     }
     setRoomSize = setRoomMap = null;
-    if (S.lobby) S.lobby.update({ room: null });
     enterLobby();
   }
   function onRoomMsg(room, msg) {
@@ -1908,21 +2058,38 @@
     }
   }
   seg($("pr-size"), 1, (v) => S.practiceCfg.size = +v);
+  seg($("pr-vs"), "ai", (v) => {
+    S.practiceCfg.vs = v;
+    practiceUi();
+  });
+  seg($("pr-level"), "normal", (v) => S.practiceCfg.level = v);
+  function practiceUi() {
+    const ai = S.practiceCfg.vs === "ai";
+    $("pr-level-row").classList.toggle("hidden", !ai);
+    $("pr-size-row").classList.toggle("hidden", ai);
+    $("pr-title-0").textContent = ai ? "\uB0B4 \uCE90\uB9AD\uD130 (\uBE68\uAC15)" : "\uBE68\uAC15\uD300 \uCE90\uB9AD\uD130";
+    $("pr-title-1").textContent = ai ? "\uCEF4\uD4E8\uD130 \uCE90\uB9AD\uD130 (\uD30C\uB791)" : "\uD30C\uB791\uD300 \uCE90\uB9AD\uD130";
+    $("pr-desc").textContent = ai ? "\uCEF4\uD4E8\uD130\uC640 1:1\uB85C \uC5F0\uC2B5\uD574\uC694. \uB7AD\uD0B9\uC5D0\uB294 \uBC18\uC601\uB418\uC9C0 \uC54A\uC544\uC694." : "\uD55C \uCEF4\uD4E8\uD130\uC5D0\uC11C \uBC88\uAC08\uC544 \uC870\uC791\uD574\uC694. \uB7AD\uD0B9\uC5D0\uB294 \uBC18\uC601\uB418\uC9C0 \uC54A\uC544\uC694.";
+  }
   seg($("pr-map"), "random", (v) => S.practiceCfg.map = v);
   function openPractice() {
     show("practice");
+    practiceUi();
     if (S.me && S.me.profile) S.practiceCfg.looks[0] = { ...S.look };
     buildPicker($("pr-picker-0"), 0, S.practiceCfg.looks[0], (lk) => S.practiceCfg.looks[0] = lk);
     buildPicker($("pr-picker-1"), 1, S.practiceCfg.looks[1], (lk) => S.practiceCfg.looks[1] = lk);
   }
   $("btn-pr-back").onclick = () => S.online && S.me ? enterLobby() : show(S.online ? "login" : "setup");
   $("btn-pr-start").onclick = () => {
-    const c = S.practiceCfg, players = [];
-    for (const t of [0, 1]) for (let k = 0; k < c.size; k++)
-      players.push({ uid: "p" + t + k, name: (t ? "\uD30C\uB791" : "\uBE68\uAC15") + (c.size > 1 ? k + 1 : ""), team: t, ...c.looks[t] });
+    const c = S.practiceCfg, players = [], ai = c.vs === "ai", size = ai ? 1 : c.size;
+    for (const t of [0, 1]) for (let k = 0; k < size; k++) {
+      const name = ai ? t ? "\uCEF4\uD4E8\uD130(" + AI_LEVELS[c.level].name + ")" : S.me && S.me.profile ? S.me.profile.name : "\uB098" : (t ? "\uD30C\uB791" : "\uBE68\uAC15") + (size > 1 ? k + 1 : "");
+      players.push({ uid: "p" + t + k, name, team: t, ...c.looks[t] });
+    }
     const map = c.map === "random" ? MAP_KEYS[Math.floor(Math.random() * MAP_KEYS.length)] : c.map;
-    const battle = new Battle({ seed: Math.floor(Math.random() * 2 ** 31), map, size: c.size, mode: "practice", wind: randomWind(), players });
-    startGame(new Game({ battle, online: false }));
+    const battle = new Battle({ seed: Math.floor(Math.random() * 2 ** 31), map, size, mode: "practice", wind: randomWind(), players });
+    if (ai) battle.players[1].ai = true;
+    startGame(new Game({ battle, online: false, ai: ai ? new AiPlayer(c.level) : null }));
   };
   function startGame(game) {
     if (S.game) S.game.stop();
@@ -1931,7 +2098,9 @@
     game.start();
   }
   var Game = class {
-    constructor({ battle, online, room = null, gameKey = null, windLeft = null }) {
+    constructor({ battle, online, room = null, gameKey = null, windLeft = null, ai = null }) {
+      this.ai = ai;
+      this.aiStep = null;
       this.b = battle;
       this.online = online;
       this.room = room;
@@ -1979,7 +2148,39 @@
     }
     get myTurn() {
       const c = this.b.cur;
-      return !this.online || c.uid === this.myUid;
+      if (!this.online) return !c.ai;
+      return c.uid === this.myUid;
+    }
+    // 컴퓨터 차례: 잠깐 생각 → 각도를 천천히 맞춤 → 힘을 모아서 발사
+    aiFrame(now) {
+      const b = this.b, c = b.cur;
+      if (!this.ai || !c.ai || b.phase !== "aim" || this.finished || !b.alive(c)) {
+        this.aiStep = null;
+        return;
+      }
+      if (!this.aiStep) {
+        this.aiStep = { stage: "think", until: now + AI_LEVELS[this.ai.level].think };
+        return;
+      }
+      const st = this.aiStep;
+      if (st.stage === "think") {
+        if (now < st.until) return;
+        Object.assign(st, this.ai.plan(b, c), { stage: "aim" });
+      } else if (st.stage === "aim") {
+        if (b.frame % 2) return;
+        if (c.ang !== st.ang) b.setAngle(c.ang + Math.sign(st.ang - c.ang));
+        else {
+          st.stage = "charge";
+          this.pow = 0;
+        }
+      } else if (st.stage === "charge") {
+        this.pow = Math.min(100, this.pow + 0.9);
+        if (this.pow >= st.power) {
+          this.pow = st.power;
+          b.fire(st.power, Math.floor(Math.random() * 2 ** 31));
+          st.stage = "done";
+        }
+      }
     }
     canControl() {
       const b = this.b;
@@ -2103,8 +2304,18 @@
           if (this.pow >= 100) this.release();
         }
         if (this.online) this.sendState(now);
+      } else if (!this.online && this.ai && b.cur.ai) {
+        b.moving = 0;
+        this.aiFrame(now);
       } else if (this.online && !this.myTurn) {
-        b.moving = now - this.remoteT < 200 ? this.remoteMv : 0;
+        const c = b.cur, t = this.remoteTarget;
+        if (t && b.phase === "aim") {
+          const dx = t.x - c.x, dy = t.y - c.y;
+          c.x += Math.max(-1.2, Math.min(1.2, dx));
+          c.y += Math.max(-3, Math.min(3, dy));
+          if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) this.remoteTarget = null;
+        }
+        b.moving = now - this.remoteT < 400 && this.remoteTarget ? this.remoteMv : 0;
       } else {
         b.moving = 0;
         if (this.charging && b.phase !== "aim") this.charging = false;
@@ -2137,7 +2348,7 @@
     sendState(now) {
       const c = this.b.cur;
       const key = c.ang + "," + c.x + "," + c.y + "," + this.b.moving;
-      if (key === this.lastState || now - this.lastStateT < 90) return;
+      if (key === this.lastState || now - this.lastStateT < 180) return;
       this.lastState = key;
       this.lastStateT = now;
       this.room.ch.send({ t: "state", turnNo: this.b.turnNo, uid: this.myUid, ang: c.ang, x: c.x, y: c.y, fuel: c.fuel, mv: this.b.moving });
@@ -2148,10 +2359,9 @@
         if (msg.uid === this.myUid || msg.turnNo !== b.turnNo || b.phase !== "aim" || b.cur.uid !== msg.uid) return;
         const c = b.cur;
         c.ang = msg.ang;
-        c.x = msg.x;
-        c.y = msg.y;
         c.fuel = msg.fuel;
-        this.remoteMv = msg.mv;
+        this.remoteTarget = { x: msg.x, y: msg.y };
+        this.remoteMv = msg.mv || (Math.abs(msg.x - c.x) > 0.5 ? Math.sign(msg.x - c.x) : 0);
         this.remoteT = performance.now();
       } else if (msg.t === "fire") {
         if (msg.turnNo !== b.turnNo || b.phase !== "aim" || b.cur.uid !== msg.uid) return;
@@ -2159,6 +2369,7 @@
         c.x = msg.x;
         c.y = msg.y;
         c.ang = msg.ang;
+        this.remoteTarget = null;
         b.fire(msg.power, msg.jseed);
         this.pow = 0;
       } else if (msg.t === "turn") {
@@ -2181,6 +2392,8 @@
     }
     afterTurnStart() {
       this.settleHandled = false;
+      this.aiStep = null;
+      this.remoteTarget = null;
       this.deadline = performance.now() + TURN_SECONDS * 1e3;
       this.pow = 0;
       this.charging = false;
@@ -2258,11 +2471,8 @@
         setTimeout(() => {
           this.stop();
           S.game = null;
-          if (S.room) {
-            S.room.ch.leave();
-            S.room = null;
-          }
-          enterLobby();
+          if (S.room) leaveRoom();
+          else enterLobby();
         }, 3e3);
         return;
       }

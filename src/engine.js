@@ -27,8 +27,10 @@ export const MAPS = {
 export const TYPES = [
   { key: 'boom',   name: '붐붐', role: '기본형', desc: '미사일 1발 · 피해 15 · 폭발이 커서 맞히기 쉬움',
     dmg: 15, R: 30, crater: 30, pr: 5, len: 18, piv: [4, -20],  h: 36, ms: 1.0,  mb: '#5F5E5A', mt: '#E24B4A', spread: [0] },
-  { key: 'popcorn', name: '팝콘', role: '산탄형', desc: '꼬마 미사일 5발 부채꼴 · 발당 피해 7',
-    dmg: 7,  R: 14, crater: 19, pr: 2.5, len: 13, piv: [-3, -20], h: 28, ms: 0.6,  mb: '#888780', mt: '#EF9F27', spread: [-7, -3.5, 0, 3.5, 7] },
+  { key: 'popcorn', name: '팝콘', role: '산탄형', desc: '꼬마 미사일 6발 부채꼴 · 맞은 발 수에 따라 3발 15, 4발 18, 5발 22, 6발 28',
+    dmg: 5,  R: 14, crater: 19, pr: 2.5, len: 13, piv: [-3, -20], h: 28, ms: 0.6,  mb: '#888780', mt: '#EF9F27', spread: [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5],
+    // 한 번 쏠 때 같은 캐릭터가 맞은 발 수별 누적 피해 (1발 5, 2발 10, 3발 15, 4발 18, 5발 22, 6발 28)
+    volley: [0, 5, 10, 15, 18, 22, 28] },
   { key: 'pin',    name: '핀',   role: '저격형', desc: '가는 미사일 1발 · 피해 25 · 작아서 맞히기 어려움',
     dmg: 25, R: 11, crater: 16, pr: 2.2, len: 24, piv: [8, -32],  h: 44, ms: 0.55, mb: '#2C2C2A', mt: '#FAC775', spread: [0] },
   { key: 'mole',   name: '두더', role: '굴착형', desc: '드릴 미사일 · 피해 11 · 땅을 넓게 파냄',
@@ -296,8 +298,28 @@ export class Battle {
       });
     }
     this.shooter = p;
+    this.volleyHits = {};   // 이번 발사에서 캐릭터별로 맞은 발 수 (산탄형용)
     this.phase = 'flying';
     return true;
+  }
+
+  // 미리 계산: 이 각도와 힘으로 쏘면 어디에 떨어질까 (컴퓨터 상대용, 게임 상태는 바꾸지 않음)
+  predict(p, ang, power) {
+    const t = TYPES[p.type], d = this.dir(p);
+    const vmax = Math.sqrt(this.W * 0.95 * GRAVITY);
+    const v = Math.max(0, Math.min(100, power)) / 100 * vmax, a = ang * Math.PI / 180;
+    const [px, py] = this.pivot(p);
+    const s = { x: px + Math.cos(a) * t.len * d, y: py - Math.sin(a) * t.len, vx: Math.cos(a) * v * d, vy: -Math.sin(a) * v };
+    for (let age = 1; age < 3000; age++) {
+      s.vx += this.wind * 0.0012 * this.map.wm; s.vy += GRAVITY; s.x += s.vx; s.y += s.vy;
+      if (s.x < 0 || s.x >= this.W || s.y > VH + 10) return { x: s.x, y: s.y, out: true };
+      if (s.y >= 0 && this.solid(s.x, s.y)) return { x: s.x, y: s.y };
+      for (const q of this.players) {
+        if (!this.alive(q) || (q === p && age < 25)) continue;
+        if (Math.abs(s.x - q.x) < 16 + t.pr && s.y > q.y - TYPES[q.type].h - t.pr && s.y < q.y + 2) return { x: s.x, y: s.y, hit: q };
+      }
+    }
+    return { x: s.x, y: s.y, out: true };
   }
 
   stepShot(s) {
@@ -331,6 +353,11 @@ export class Battle {
       let dmg = 0;
       if (d <= t.R * 0.5 + 12) dmg = t.dmg;
       else if (d <= t.R + 16) dmg = Math.round(t.dmg * 0.5);
+      if (dmg && t.volley) {   // 산탄형: 맞은 발 수에 따라 정해진 누적 피해가 되도록
+        const k = Math.min((this.volleyHits[p.idx] || 0) + 1, t.volley.length - 1);
+        this.volleyHits[p.idx] = k;
+        dmg = t.volley[k] - t.volley[k - 1];
+      }
       if (dmg) this.damage(p, dmg, shooter);
     }
     this.fx.push({ x: cx, y: cy, r: R, t: 18 });

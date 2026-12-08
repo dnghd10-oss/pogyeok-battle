@@ -75,6 +75,30 @@ export async function submitMatch(gameKey, mode, size, map, results) {
   return data;
 }
 
+// ------------------------------------------------------------ 방 목록 (데이터베이스)
+export async function listRooms() {
+  const { data, error } = await sb.from('pg_rooms_live').select('id,host,host_name,title,size,map,count,started').limit(60);
+  if (error) throw new Error(/pg_rooms_live/.test(error.message) ? '방 목록 기능이 아직 설치되지 않았어요. 선생님이 supabase/update-rooms.sql 을 실행해야 해요.' : error.message);
+  return data;
+}
+
+export async function findRoom(id) {
+  const { data, error } = await sb.from('pg_rooms_live').select('id,host,host_name,title,size,map,count,started').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function upsertRoom(r) {
+  const { error } = await sb.rpc('pg_room_upsert', { p_id: r.id, p_title: r.title, p_size: r.size, p_map: r.map, p_count: r.count, p_started: r.started });
+  if (error) { console.warn('room upsert failed', error.message); return error.message; }
+  return null;
+}
+
+export async function closeRoom(id) {
+  const { error } = await sb.rpc('pg_room_close', { p_id: id });
+  if (error) console.warn('room close failed', error.message);
+}
+
 // ------------------------------------------------------------ 실시간 채널
 class PresenceChannel {
   constructor(name, key, onSync, onMsg) {
@@ -111,10 +135,6 @@ class PresenceChannel {
   leave() {
     try { sb.removeChannel(this.ch); } catch (e) { /* ignore */ }
   }
-}
-
-export function lobbyChannel(uid, onSync) {
-  return new PresenceChannel('pg-lobby', uid, onSync, null);
 }
 
 export function roomChannel(roomId, uid, onSync, onMsg) {

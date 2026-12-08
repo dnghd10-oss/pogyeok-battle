@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>포격 대작전</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261208">
 </head>
 <body>
 <div id="app">
@@ -40,6 +40,7 @@
         <p id="login-err" class="err"></p>
       </form>
       <button class="btn link" data-go="practice">로그인 없이 연습 모드</button>
+      <p class="muted small">버전 2026-12-08 · 컴퓨터 연습 모드 · 방 코드 입장</p>
     </div>
   </section>
 
@@ -59,7 +60,14 @@
       </nav>
     </header>
     <div class="panel">
-      <h2>게임 방 <span class="muted small" id="lobby-online"></span></h2>
+      <div class="row between wrap">
+        <h2>게임 방 <span class="muted small" id="lobby-online"></span></h2>
+        <div class="row" style="margin-top:0">
+          <input id="in-code" class="code-input" maxlength="6" placeholder="방 코드" autocomplete="off">
+          <button class="btn" id="btn-code">코드로 입장</button>
+          <button class="btn" id="btn-refresh" aria-label="새로고침">새로고침</button>
+        </div>
+      </div>
       <div id="room-list" class="room-list"></div>
     </div>
   </section>
@@ -129,11 +137,13 @@
   <section id="scr-practice" class="screen">
     <div class="panel narrow">
       <h2>연습 모드</h2>
-      <p class="muted">한 컴퓨터에서 번갈아 조작해요. 랭킹에는 반영되지 않아요.</p>
-      <div class="field"><span>인원</span><div class="seg" id="pr-size"><button data-v="1" class="on">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button></div></div>
+      <p class="muted" id="pr-desc">컴퓨터와 1:1로 연습해요. 랭킹에는 반영되지 않아요.</p>
+      <div class="field"><span>상대</span><div class="seg" id="pr-vs"><button data-v="ai" class="on">컴퓨터와 1:1</button><button data-v="local">친구와 번갈아</button></div></div>
+      <div class="field" id="pr-level-row"><span>난이도</span><div class="seg" id="pr-level"><button data-v="easy">쉬움</button><button data-v="normal" class="on">보통</button><button data-v="hard">어려움</button></div></div>
+      <div class="field" id="pr-size-row"><span>인원</span><div class="seg" id="pr-size"><button data-v="1" class="on">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button></div></div>
       <div class="field"><span>지형</span><div class="seg" id="pr-map"><button data-v="random" class="on">랜덤</button><button data-v="desert">사막</button><button data-v="jungle">밀림</button><button data-v="glacier">빙하</button></div></div>
-      <h3>빨강팀 캐릭터</h3><div id="pr-picker-0"></div>
-      <h3>파랑팀 캐릭터</h3><div id="pr-picker-1"></div>
+      <h3 id="pr-title-0">빨강팀 캐릭터</h3><div id="pr-picker-0"></div>
+      <h3 id="pr-title-1">파랑팀 캐릭터</h3><div id="pr-picker-1"></div>
       <div class="row end"><button class="btn ghost" id="btn-pr-back">돌아가기</button><button class="btn primary" id="btn-pr-start">시작</button></div>
     </div>
   </section>
@@ -181,7 +191,7 @@
 
   <div id="toast" class="toast hidden"></div>
 </div>
-<script src="js/config.js"></script>
-<script src="js/game.js"></script>
+<script src="js/config.js?v=20261208"></script>
+<script src="js/game.js?v=20261208"></script>
 </body>
 </html>

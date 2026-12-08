@@ -4,6 +4,7 @@
 import { Battle, VW, FUEL, TURN_SECONDS, MAX_HP, TYPES, EYES, HATS, MAPS, TEAM_NAMES, randomWind, soloTier, teamTier, teamDelta } from './engine.js';
 import { Renderer, drawPreview } from './render.js';
 import * as net from './net.js';
+import { AiPlayer, AI_LEVELS } from './ai.js';
 import { STUDENT_NO_PATTERN } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,17 +18,20 @@ const S = {
   online: false,      // Supabase 설정 여부
   me: null,           // { uid, profile }
   look: { type: 0, eye: 1, hat: 0 },
-  lobby: null,
-  lobbyMembers: [],
+  rooms: [],          // 대기실 방 목록 (데이터베이스에서 읽음)
+  lobbyTimer: null,
   room: null,
   game: null,
-  practiceCfg: { size: 1, map: 'random', looks: [{ type: 0, eye: 1, hat: 1 }, { type: 2, eye: 3, hat: 4 }] },
+  practiceCfg: { vs: 'ai', level: 'normal', size: 1, map: 'random', looks: [{ type: 0, eye: 1, hat: 1 }, { type: 2, eye: 3, hat: 4 }] },
 };
 
 // ------------------------------------------------------------ 공통 UI
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + id));
   window.scrollTo(0, 0);
+  // 대기실에 있을 때만 4초마다 방 목록 새로 읽기
+  clearInterval(S.lobbyTimer); S.lobbyTimer = null;
+  if (id === 'lobby' && S.online && S.me) S.lobbyTimer = setInterval(loadRooms, 4000);
 }
 
 let toastTimer = null;
@@ -108,7 +112,7 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 $('btn-logout').onclick = async () => {
-  if (S.lobby) { S.lobby.leave(); S.lobby = null; }
+  clearInterval(S.lobbyTimer); S.lobbyTimer = null;
   await net.logout();
   S.me = null;
   show('login');
@@ -135,18 +139,40 @@ async function enterLobby() {
   try { await refreshProfile(); } catch (e) { toast(e.message, 6000); $('login-err').textContent = e.message; show('login'); return; }
   show('lobby');
   renderMe();
-  if (!S.lobby) {
-    S.lobby = net.lobbyChannel(S.me.uid, (m) => { S.lobbyMembers = m; renderRooms(); });
-    try { await S.lobby.join({ uid: S.me.uid, name: S.me.profile.name, room: null, joinedAt: Date.now() }); }
-    catch (e) { toast(e.message, 5000); }
-  }
+  loadRooms();
+}
+
+let loadingRooms = false;
+async function loadRooms() {
+  if (loadingRooms || !S.me) return;
+  loadingRooms = true;
+  try { S.rooms = await net.listRooms(); S.roomsErr = null; }
+  catch (e) { S.roomsErr = e.message; }
+  finally { loadingRooms = false; }
   renderRooms();
+}
+
+$('btn-refresh').onclick = () => { loadRooms(); toast('방 목록을 새로 불러왔어요.', 1200); };
+$('btn-code').onclick = () => joinByCode();
+$('in-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
+async function joinByCode() {
+  const code = $('in-code').value.trim().toLowerCase();
+  if (!code) { toast('방 코드를 입력해 주세요.'); return; }
+  try {
+    const r = await net.findRoom(code);
+    if (!r) { toast('그 코드의 방을 찾을 수 없어요. 코드를 다시 확인해 주세요.'); return; }
+    if (r.started) { toast('이미 경기 중인 방이에요.'); return; }
+    if (r.count >= r.size * 2) { toast('방이 가득 찼어요.'); return; }
+    $('in-code').value = '';
+    enterRoom(r.id, false, null);
+  } catch (e) { toast(e.message, 4000); }
 }
 
 function renderRooms() {
   const list = $('room-list');
-  const rooms = S.lobbyMembers.filter(m => m.room).map(m => ({ ...m.room, hostUid: m.uid, hostName: m.name }));
-  $('lobby-online').textContent = `접속 ${S.lobbyMembers.length}명`;
+  const rooms = S.rooms.map(r => ({ ...r, hostName: r.host_name }));
+  $('lobby-online').textContent = `방 ${rooms.length}개`;
+  if (S.roomsErr) { list.innerHTML = `<div class="empty err">${esc(S.roomsErr)}</div>`; return; }
   if (!rooms.length) { list.innerHTML = '<div class="empty">아직 만들어진 방이 없어요. "방 만들기"로 첫 방을 만들어 보세요.</div>'; return; }
   list.innerHTML = '';
   for (const r of rooms) {
@@ -154,7 +180,7 @@ function renderRooms() {
     const card = document.createElement('div'); card.className = 'room-card';
     card.innerHTML = `<b>${esc(r.title)}</b>
       <div><span class="tag ${r.size === 1 ? 'solo' : 'team'}">${sizeLabel(r.size)}</span><span class="tag">${mapLabel(r.map)}</span>${r.started ? '<span class="tag playing">경기 중</span>' : ''}</div>
-      <div class="muted small">방장 ${esc(r.hostName)} · ${r.count}/${need}명</div>`;
+      <div class="muted small">방장 ${esc(r.hostName)} · ${r.count}/${need}명 · 코드 <span class="room-code">${esc(r.id.toUpperCase())}</span></div>`;
     const btn = document.createElement('button'); btn.className = 'btn primary'; btn.textContent = r.started ? '경기 중' : full ? '가득 참' : '입장';
     btn.disabled = r.started || full || !!S.room;
     btn.onclick = () => enterRoom(r.id, false, null);
@@ -227,12 +253,25 @@ async function enterRoom(id, isHost, cfg) {
   buildPicker($('room-picker'), Math.max(0, room.my.team), S.look, (lk) => {
     S.look = lk; saveLookSoon(); room.ch.update({ type: lk.type, eye: lk.eye, hat: lk.hat }); room.my = room.ch.state;
   });
-  if (isHost) publishRoom();
+  if (isHost) {
+    publishRoom();
+    room.heartbeat = setInterval(publishRoom, 10000);   // 10초마다 "방이 아직 있어요" 신호
+  } else {
+    setTimeout(() => {   // 5초가 지나도 방장이 안 보이면 없어진 방
+      if (S.room === room && !room.sawHost) { toast('방장이 없는 방이에요. 대기실로 돌아갈게요.'); leaveRoom(); }
+    }, 5000);
+  }
 }
 
-function publishRoom() {
-  const r = S.room; if (!r || !r.isHost || !S.lobby) return;
-  S.lobby.update({ room: { id: r.id, title: r.cfg.title, size: r.cfg.size, map: r.cfg.map, count: r.members.length || 1, started: r.started } });
+async function publishRoom() {
+  const r = S.room; if (!r || !r.isHost || !r.cfg) return;
+  const err = await net.upsertRoom({ id: r.id, title: r.cfg.title, size: r.cfg.size, map: r.cfg.map, count: r.members.length || 1, started: r.started });
+  if (err && !r.warned) {   // 방이 대기실에 안 올라가면 방장에게 이유를 알려 줌
+    r.warned = true;
+    toast(/pg_room_upsert|function/i.test(err)
+      ? '방이 대기실 목록에 올라가지 않았어요. 선생님이 supabase/update-rooms.sql 을 실행해야 해요. (방 코드로는 들어올 수 있어요)'
+      : '방 목록 등록 실패: ' + err + ' (방 코드로는 들어올 수 있어요)', 8000);
+  }
 }
 
 function onRoomSync(room, members) {
@@ -278,7 +317,7 @@ let setRoomSize = null, setRoomMap = null;
 function renderRoom() {
   const room = S.room; if (!room || !room.cfg) return;
   const cfg = room.cfg, size = cfg.size;
-  $('room-title').textContent = cfg.title;
+  $('room-title').innerHTML = `${esc(cfg.title)} <span class="room-code" title="친구에게 알려 주면 코드로 들어올 수 있어요">${esc(room.id.toUpperCase())}</span>`;
   $('room-info').textContent = `${sizeLabel(size)} · 지형 ${mapLabel(cfg.map)} · ${size === 1 ? '개인전 랭킹 반영' : '팀전 포인트 반영'}`;
   $('room-host-opts').classList.toggle('hidden', !room.isHost);
   if (room.isHost) {
@@ -342,9 +381,12 @@ $('btn-start').onclick = () => {
 
 function leaveRoom() {
   const room = S.room;
-  if (room) { room.ch.leave(); S.room = null; }
+  if (room) {
+    clearInterval(room.heartbeat);
+    if (room.isHost) net.closeRoom(room.id);
+    room.ch.leave(); S.room = null;
+  }
   setRoomSize = setRoomMap = null;
-  if (S.lobby) S.lobby.update({ room: null });
   enterLobby();
 }
 
@@ -363,21 +405,36 @@ function onRoomMsg(room, msg) {
 
 // ------------------------------------------------------------ 연습 모드
 seg($('pr-size'), 1, v => S.practiceCfg.size = +v);
+seg($('pr-vs'), 'ai', v => { S.practiceCfg.vs = v; practiceUi(); });
+seg($('pr-level'), 'normal', v => S.practiceCfg.level = v);
+function practiceUi() {
+  const ai = S.practiceCfg.vs === 'ai';
+  $('pr-level-row').classList.toggle('hidden', !ai);
+  $('pr-size-row').classList.toggle('hidden', ai);
+  $('pr-title-0').textContent = ai ? '내 캐릭터 (빨강)' : '빨강팀 캐릭터';
+  $('pr-title-1').textContent = ai ? '컴퓨터 캐릭터 (파랑)' : '파랑팀 캐릭터';
+  $('pr-desc').textContent = ai ? '컴퓨터와 1:1로 연습해요. 랭킹에는 반영되지 않아요.' : '한 컴퓨터에서 번갈아 조작해요. 랭킹에는 반영되지 않아요.';
+}
 seg($('pr-map'), 'random', v => S.practiceCfg.map = v);
 function openPractice() {
   show('practice');
+  practiceUi();
   if (S.me && S.me.profile) S.practiceCfg.looks[0] = { ...S.look };
   buildPicker($('pr-picker-0'), 0, S.practiceCfg.looks[0], lk => S.practiceCfg.looks[0] = lk);
   buildPicker($('pr-picker-1'), 1, S.practiceCfg.looks[1], lk => S.practiceCfg.looks[1] = lk);
 }
 $('btn-pr-back').onclick = () => S.online && S.me ? enterLobby() : show(S.online ? 'login' : 'setup');
 $('btn-pr-start').onclick = () => {
-  const c = S.practiceCfg, players = [];
-  for (const t of [0, 1]) for (let k = 0; k < c.size; k++)
-    players.push({ uid: 'p' + t + k, name: (t ? '파랑' : '빨강') + (c.size > 1 ? k + 1 : ''), team: t, ...c.looks[t] });
+  const c = S.practiceCfg, players = [], ai = c.vs === 'ai', size = ai ? 1 : c.size;
+  for (const t of [0, 1]) for (let k = 0; k < size; k++) {
+    const name = ai ? (t ? '컴퓨터(' + AI_LEVELS[c.level].name + ')' : (S.me && S.me.profile ? S.me.profile.name : '나'))
+      : (t ? '파랑' : '빨강') + (size > 1 ? k + 1 : '');
+    players.push({ uid: 'p' + t + k, name, team: t, ...c.looks[t] });
+  }
   const map = c.map === 'random' ? MAP_KEYS[Math.floor(Math.random() * MAP_KEYS.length)] : c.map;
-  const battle = new Battle({ seed: Math.floor(Math.random() * 2 ** 31), map, size: c.size, mode: 'practice', wind: randomWind(), players });
-  startGame(new Game({ battle, online: false }));
+  const battle = new Battle({ seed: Math.floor(Math.random() * 2 ** 31), map, size, mode: 'practice', wind: randomWind(), players });
+  if (ai) battle.players[1].ai = true;
+  startGame(new Game({ battle, online: false, ai: ai ? new AiPlayer(c.level) : null }));
 };
 
 // ------------------------------------------------------------ 게임 진행
@@ -389,7 +446,9 @@ function startGame(game) {
 }
 
 class Game {
-  constructor({ battle, online, room = null, gameKey = null, windLeft = null }) {
+  constructor({ battle, online, room = null, gameKey = null, windLeft = null, ai = null }) {
+    this.ai = ai;           // 컴퓨터 상대 (연습 모드)
+    this.aiStep = null;
     this.b = battle;
     this.online = online;
     this.room = room;
@@ -429,7 +488,27 @@ class Game {
 
   get myTurn() {
     const c = this.b.cur;
-    return !this.online || c.uid === this.myUid;
+    if (!this.online) return !c.ai;
+    return c.uid === this.myUid;
+  }
+
+  // 컴퓨터 차례: 잠깐 생각 → 각도를 천천히 맞춤 → 힘을 모아서 발사
+  aiFrame(now) {
+    const b = this.b, c = b.cur;
+    if (!this.ai || !c.ai || b.phase !== 'aim' || this.finished || !b.alive(c)) { this.aiStep = null; return; }
+    if (!this.aiStep) { this.aiStep = { stage: 'think', until: now + AI_LEVELS[this.ai.level].think }; return; }
+    const st = this.aiStep;
+    if (st.stage === 'think') {
+      if (now < st.until) return;
+      Object.assign(st, this.ai.plan(b, c), { stage: 'aim' });
+    } else if (st.stage === 'aim') {
+      if (b.frame % 2) return;
+      if (c.ang !== st.ang) b.setAngle(c.ang + Math.sign(st.ang - c.ang));
+      else { st.stage = 'charge'; this.pow = 0; }
+    } else if (st.stage === 'charge') {
+      this.pow = Math.min(100, this.pow + 0.9);
+      if (this.pow >= st.power) { this.pow = st.power; b.fire(st.power, Math.floor(Math.random() * 2 ** 31)); st.stage = 'done'; }
+    }
   }
 
   canControl() {
@@ -521,8 +600,17 @@ class Game {
       } else b.moving = 0;
       if (this.charging) { this.pow = Math.min(100, this.pow + 0.9); if (this.pow >= 100) this.release(); }
       if (this.online) this.sendState(now);
+    } else if (!this.online && this.ai && b.cur.ai) {
+      b.moving = 0;
+      this.aiFrame(now);
     } else if (this.online && !this.myTurn) {
-      b.moving = now - this.remoteT < 200 ? this.remoteMv : 0;
+      const c = b.cur, t = this.remoteTarget;
+      if (t && b.phase === 'aim') {
+        const dx = t.x - c.x, dy = t.y - c.y;
+        c.x += Math.max(-1.2, Math.min(1.2, dx)); c.y += Math.max(-3, Math.min(3, dy));
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) this.remoteTarget = null;
+      }
+      b.moving = (now - this.remoteT < 400 && this.remoteTarget) ? this.remoteMv : 0;
     } else {
       b.moving = 0;
       if (this.charging && b.phase !== 'aim') this.charging = false;
@@ -550,7 +638,7 @@ class Game {
   sendState(now) {
     const c = this.b.cur;
     const key = c.ang + ',' + c.x + ',' + c.y + ',' + this.b.moving;
-    if (key === this.lastState || now - this.lastStateT < 90) return;
+    if (key === this.lastState || now - this.lastStateT < 180) return;   // 초당 5번 정도만 보냄 (무료 요금제 메시지 한도 고려)
     this.lastState = key; this.lastStateT = now;
     this.room.ch.send({ t: 'state', turnNo: this.b.turnNo, uid: this.myUid, ang: c.ang, x: c.x, y: c.y, fuel: c.fuel, mv: this.b.moving });
   }
@@ -559,11 +647,12 @@ class Game {
     const b = this.b;
     if (msg.t === 'state') {
       if (msg.uid === this.myUid || msg.turnNo !== b.turnNo || b.phase !== 'aim' || b.cur.uid !== msg.uid) return;
-      const c = b.cur; c.ang = msg.ang; c.x = msg.x; c.y = msg.y; c.fuel = msg.fuel;
-      this.remoteMv = msg.mv; this.remoteT = performance.now();
+      const c = b.cur; c.ang = msg.ang; c.fuel = msg.fuel;
+      this.remoteTarget = { x: msg.x, y: msg.y };   // 위치는 프레임마다 부드럽게 따라감
+      this.remoteMv = msg.mv || (Math.abs(msg.x - c.x) > 0.5 ? Math.sign(msg.x - c.x) : 0); this.remoteT = performance.now();
     } else if (msg.t === 'fire') {
       if (msg.turnNo !== b.turnNo || b.phase !== 'aim' || b.cur.uid !== msg.uid) return;
-      const c = b.cur; c.x = msg.x; c.y = msg.y; c.ang = msg.ang;
+      const c = b.cur; c.x = msg.x; c.y = msg.y; c.ang = msg.ang; this.remoteTarget = null;
       b.fire(msg.power, msg.jseed);
       this.pow = 0;
     } else if (msg.t === 'turn') {
@@ -588,6 +677,8 @@ class Game {
 
   afterTurnStart() {
     this.settleHandled = false;
+    this.aiStep = null;
+    this.remoteTarget = null;
     this.deadline = performance.now() + TURN_SECONDS * 1000;
     this.pow = 0; this.charging = false; this.mv = 0;
     this.r.manual = false;
@@ -654,7 +745,7 @@ class Game {
     if (this.hostUid && !here.has(this.hostUid) && !this.finished) {
       this.finished = true;
       this.banner('방장이 나가서 경기가 끝났어요', 3000);
-      setTimeout(() => { this.stop(); S.game = null; if (S.room) { S.room.ch.leave(); S.room = null; } enterLobby(); }, 3000);
+      setTimeout(() => { this.stop(); S.game = null; if (S.room) leaveRoom(); else enterLobby(); }, 3000);
       return;
     }
     for (const p of b.players) {

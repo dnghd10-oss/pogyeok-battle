@@ -4,7 +4,7 @@
 window.PG_CONFIG = {
   // Supabase 대시보드 > Project Settings > API 에서 복사해 넣으세요. 비워 두면 연습 모드만 돼요.
   SUPABASE_URL: 'https://gwjnzktoulpfaqunhutw.supabase.co',
-    SUPABASE_ANON_KEY: 'sb_publishable_f5tc_uSuwRbj2hGO2kX7MQ_uVO7iVLF',
+  SUPABASE_ANON_KEY: 'sb_publishable_f5tc_uSuwRbj2hGO2kX7MQ_uVO7iVLF',
 
   // 게임 조정
   MAX_HP: 100,             // 체력. 60 정도로 낮추면 경기가 빨리 끝나요

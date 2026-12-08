@@ -133,3 +133,5 @@ tr.mine td { background: var(--accent-l); font-weight: 600; }
   .hud { grid-template-columns: 1fr; } .hud-team.blue { justify-content: flex-start; }
 }
 #hud-wind.changed { color: #854F0B; font-weight: 700; }
+.code-input { width: 110px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font-size: 15px; text-transform: uppercase; letter-spacing: 2px; }
+.room-code { font-family: ui-monospace, Consolas, monospace; background: #F1EFE8; padding: 2px 8px; border-radius: 6px; letter-spacing: 2px; font-size: 15px; }
