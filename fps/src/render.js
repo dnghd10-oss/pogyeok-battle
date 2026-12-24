@@ -391,12 +391,12 @@ export class Renderer {
   }
   hitSpark(p, head) { this.burst(p, head ? 12 : 7, head ? [1, 0.9, 0.3] : [1, 0.55, 0.2], 2.4, 0.3); }
 
-  explosion(p) {
+  explosion(p, small = false) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fireTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    s.position.set(p[0], p[1] + 0.5, p[2]); s.scale.setScalar(1); this.scene.add(s);
-    this.booms.push({ s, t: 0 });
-    this.burst([p[0], p[1] + 0.3, p[2]], 40, [0.4, 0.38, 0.35], 7, 1.2);
-    this.burst([p[0], p[1] + 0.3, p[2]], 25, [1, 0.6, 0.2], 9, 0.5);
+    s.position.set(p[0], p[1] + (small ? 0.2 : 0.5), p[2]); s.scale.setScalar(1); this.scene.add(s);
+    this.booms.push({ s, t: 0, k: small ? 9 : 14 });
+    this.burst([p[0], p[1] + 0.3, p[2]], small ? 18 : 40, [0.4, 0.38, 0.35], small ? 4 : 7, small ? 0.8 : 1.2);
+    this.burst([p[0], p[1] + 0.3, p[2]], small ? 14 : 25, [1, 0.6, 0.2], small ? 6 : 9, 0.5);
   }
 
   // ---------------------------------------------------------- 사람
@@ -566,7 +566,7 @@ export class Renderer {
     // 폭발
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i]; b.t += dt;
-      b.s.scale.setScalar(1 + b.t * 14); b.s.material.opacity = Math.max(0, 1 - b.t / 0.5);
+      b.s.scale.setScalar(1 + b.t * (b.k || 14)); b.s.material.opacity = Math.max(0, 1 - b.t / 0.5);
       if (b.t > 0.5) { this.scene.remove(b.s); b.s.material.dispose(); this.booms.splice(i, 1); }
     }
     // 쓰러진 사람

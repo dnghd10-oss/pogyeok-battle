@@ -112,6 +112,7 @@ export class Sim {
       }
       case 'hit': this.onHit(p, m); break;
       case 'pick': this.onPick(p, m); break;
+      case 'xb': this.onBlastBolt(p, m); break;
       case 'drop': {
         if (!p.alive || !p.primary) return;
         const w = p.primary;
@@ -153,6 +154,7 @@ export class Sim {
         dmg += k * damageFor(wkey, part, dist);
         if (part === 'head' && k > 0) head = true;
       }
+      if (W.maxVolley) dmg = Math.min(W.maxVolley, dmg);
       if (dmg > 0) this.applyDamage(v, p, dmg, wkey, head);
       return;
     }
@@ -226,21 +228,36 @@ export class Sim {
     this.out('*', { t: 'nade', id, by: p.id, s }, true);
   }
 
-  explode(n) {
+  // 폭발 화살: 맞은 곳에서 작게 터져요
+  onBlastBolt(p, m) {
+    if (!p.alive || !Array.isArray(m.p)) return;
+    const W = WEAPONS.crossbow;
+    const last = this.hitT.get(p.id) || { t: -9, s: -1 };
+    if (this.time - last.t < W.interval * 0.55) return;
+    this.hitT.set(p.id, { t: this.time, s: m.s });
+    const pos = m.p.slice(0, 3).map(Number);
+    const b = p.body;
+    if (Math.hypot(pos[0] - b.x, pos[1] - b.y, pos[2] - b.z) > W.range) return;
+    if (this.time < p.protectUntil) p.protectUntil = 0;
+    this.explode({ id: null, by: p.id, team: p.team, pos, small: true }, W.blast, 'crossbow');
+  }
+
+  explode(n, W = WEAPONS.nade, wkey = 'nade') {
     const [x, y, z] = n.pos;
-    this.out('*', { t: 'boom', id: n.id, p: n.pos }, true);
+    this.out('*', { t: 'boom', id: n.id, p: n.pos, small: n.small ? 1 : 0 }, true);
     const a = this.players.get(n.by);
-    const W = WEAPONS.nade;
     for (const v of this.players.values()) {
       if (!v.alive) continue;
       if (v.team === n.team && v.id !== n.by) continue;  // 아군 피해 없음 (자기 자신은 맞아요)
       const b = v.body;
       const c = [b.x, b.y + 1.0, b.z];
-      const d = Math.hypot(c[0] - x, c[1] - y, c[2] - z);
+      // 몸 기둥(발~머리)까지 가장 가까운 거리
+      const cy = Math.max(b.y + 0.2, Math.min(b.y + 1.6, y));
+      const d = Math.max(0, Math.hypot(b.x - x, cy - y, b.z - z) - 0.3);
       if (d > W.radius) continue;
       if (!this.world.visible([x, y + 0.3, z], c) && !this.world.visible([x, y + 0.3, z], [b.x, b.y + 1.6, b.z])) continue;
       const dmg = Math.round(W.dmg * (1 - d / W.radius) * (v.id === n.by ? 0.6 : 1));
-      if (dmg > 0) this.applyDamage(v, a || null, dmg, 'nade', false);
+      if (dmg > 0) this.applyDamage(v, a || null, dmg, wkey, false);
     }
   }
 

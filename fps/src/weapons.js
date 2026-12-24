@@ -10,26 +10,27 @@ export const WEAPONS = {
     spread: 0.006, bloom: 0.0045, bloomMax: 0.05, moveSpread: 0.035, airSpread: 0.12, crouchMul: 0.6, walkMul: 0.75,
     kick: 0.011, kickSide: 0.004, speed: 1.0, sound: 'rifle',
   },
-  // 샷건: 한 번에 산탄 8발. 한 발 한 발은 약하고, 가까울수록 세요
+  // 샷건: 한 번에 산탄 10발 (한 발 6). 가까이서 다 맞으면 최대 60, 멀면 넓게 퍼져서 거의 안 맞아요
   shotgun: {
-    key: 'shotgun', name: '샷건', slot: 1, auto: false, interval: 0.42, mag: 8, reserve: 32, reload: 2.6, pellets: 8, cone: 0.065,
-    dmg: { head: 14, body: 7, leg: 5 }, range: 60, falloffStart: 6, falloff: 0.06, minMul: 0.25,
+    key: 'shotgun', name: '샷건', slot: 1, auto: false, interval: 0.32, mag: 8, reserve: 40, reload: 2.4, pellets: 10, cone: 0.085, maxVolley: 60,
+    dmg: { head: 9, body: 6, leg: 5 }, range: 45, falloffStart: 5, falloff: 0.07, minMul: 0.2,
     spread: 0.008, bloom: 0.01, bloomMax: 0.03, moveSpread: 0.02, airSpread: 0.05, crouchMul: 0.85, walkMul: 0.9,
     kick: 0.045, kickSide: 0.01, speed: 1.0, sound: 'shotgun',
   },
-  // 석궁: 화살 한 발이 꽤 세요 (머리 한 발)
+  // 유탄발사기(석궁 모양): 기본 화살은 한 발이 꽤 세요 (머리 한 발). 오른쪽 클릭으로 유탄으로 바꿔요
+  //   유탄: 벽·바닥·사람에 닿으면 터져요. 가운데 최대 25, 반경 4.5m 범위 피해
   crossbow: {
-    key: 'crossbow', name: '석궁', slot: 1, auto: false, interval: 0.65, mag: 5, reserve: 25, reload: 2.4,
+    key: 'crossbow', name: '유탄발사기', slot: 1, auto: false, interval: 0.65, mag: 5, reserve: 25, reload: 2.4,
     dmg: { head: 124, body: 62, leg: 45 }, range: 160, falloff: 0,
     spread: 0.004, bloom: 0.006, bloomMax: 0.02, moveSpread: 0.04, airSpread: 0.12, crouchMul: 0.6, walkMul: 0.7,
-    kick: 0.02, kickSide: 0.004, speed: 0.97, sound: 'crossbow',
+    kick: 0.02, kickSide: 0.004, speed: 0.97, sound: 'crossbow', blast: { dmg: 25, radius: 4.5 },
   },
-  // 소총(지정사수 소총): 저격총보다 빠르고 조금 약해요. 오른쪽 클릭으로 1단계 조준
+  // 소총(반 저격): 저격총보다 조금 빠르고 조금 약해요. 오른쪽 클릭으로 살짝 확대
   marksman: {
-    key: 'marksman', name: '소총', slot: 1, auto: false, interval: 0.9, mag: 10, reserve: 40, reload: 2.6,
-    dmg: { head: 160, body: 80, leg: 60 }, range: 220, falloff: 0,
+    key: 'marksman', name: '소총', slot: 1, auto: false, interval: 1.05, mag: 10, reserve: 40, reload: 2.6,
+    dmg: { head: 170, body: 85, leg: 62 }, range: 220, falloff: 0,
     spread: 0.012, scopedSpread: 0.0015, bloom: 0.01, bloomMax: 0.03, moveSpread: 0.05, airSpread: 0.15, crouchMul: 0.65, walkMul: 0.7,
-    kick: 0.035, kickSide: 0.005, speed: 0.95, scopeSpeed: 0.7, zoom: [45], sound: 'marksman',
+    kick: 0.035, kickSide: 0.005, speed: 0.95, scopeSpeed: 0.75, zoom: [56], lightScope: true, sound: 'marksman',
   },
   sniper: {
     key: 'sniper', name: '저격총', slot: 1, auto: false, interval: 1.35, mag: 5, reserve: 20, reload: 3.0,
@@ -53,7 +54,8 @@ export const WEAPONS = {
   },
 };
 export const PRIMARIES = ['rifle', 'shotgun', 'crossbow', 'marksman', 'sniper'];
-// 연사 속도: 기관총 > 샷건 > 석궁 > 소총 > 저격총  /  한 발 피해(몸): 30 < 56(8발 합) < 62 < 80 < 110
+// 연사 간격: 기관총 0.1 < 샷건 0.32 < 유탄발사기 0.65 < 소총 1.05 < 저격총 1.35
+// 한 발 피해(몸): 30 < 60(산탄 10발 합, 근접) < 62 < 85 < 110
 export const W_CODE = { rifle: 1, sniper: 2, pistol: 3, knife: 4, nade: 5, shotgun: 6, crossbow: 7, marksman: 8 };
 export const W_FROM = ['', 'rifle', 'sniper', 'pistol', 'knife', 'nade', 'shotgun', 'crossbow', 'marksman'];
 

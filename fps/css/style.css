@@ -151,3 +151,6 @@ table.rank tr.me { background: #FFF6DD; }
 #hud .t0 { color: #8cc4ff; } #hud .t1 { color: #ff9b8a; }
 #hud-heal { position: absolute; left: 30px; bottom: 100px; font-size: 26px; color: #5fe07a; animation: pop .3s; }
 #xdot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #ff3b3b; box-shadow: 0 0 0 1px rgba(0,0,0,.7); }
+#scope.light .scope-hole { width: 140vmin; height: 140vmin; box-shadow: 0 0 0 200vmax rgba(0,0,0,.55), inset 0 0 80px 30px rgba(0,0,0,.6); }
+#scope.light .scope-h, #scope.light .scope-v { display: none; }
+#scope.light::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 1px #000; }

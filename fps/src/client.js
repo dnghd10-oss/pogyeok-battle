@@ -174,6 +174,12 @@ export class GameClient {
     if (!this.me.alive) return;
     const w = this.curW();
     if (w.key === 'knife') { this.swingAttack(true); return; }
+    if (w.key === 'crossbow') {
+      this.blastMode = !this.blastMode;
+      play('switch');
+      this.center(this.blastMode ? '유탄 (범위 폭발)' : '기본 화살', this.blastMode ? '#ff9b4a' : '#9cff8a', 0.9);
+      return;
+    }
     if (!w.zoom || this.reloadT > 0 || this.drawT < 1) return;
     this.scope = (this.scope + 1) % (w.zoom.length + 1);
   }
@@ -223,6 +229,7 @@ export class GameClient {
     const n = w.pellets || 1;
     const per = {};   // 맞은 사람별 부위 개수 (샷건은 여러 발)
     let anyHead = false, fxn = 0;
+    const blast = w.key === 'crossbow' && this.blastMode;
     const muzzle = this.render.muzzleWorld();
     const tcol = w.key === 'sniper' || w.key === 'marksman' ? [0.8, 0.95, 1] : w.key === 'crossbow' ? [0.6, 1, 0.5] : [1, 0.85, 0.4];
     for (let i = 0; i < n; i++) {
@@ -232,6 +239,14 @@ export class GameClient {
       const hit = this.traceEnemies(o, d, wall.t);
       const t = hit ? hit.t : wall.t;
       const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+      if (blast) {
+        // 폭발 화살: 맞은 곳(사람이면 그 사람 앞)에서 터짐 → 방장이 범위 피해 계산
+        const bp = hit ? [o[0] + d[0] * (t - 0.05), o[1] + d[1] * (t - 0.05), o[2] + d[2] * (t - 0.05)] : wall.n ? [end[0] + wall.n[0] * 0.15, end[1] + wall.n[1] * 0.15, end[2] + wall.n[2] * 0.15] : end;
+        this.o.send({ t: 'xb', p: bp.map(v => +v.toFixed(2)), s: this.shotSeq }, true);
+        this.render.tracer(muzzle, end, [1, 0.55, 0.2]);
+        if (this.fxOut.length < 4) this.fxOut.push([+end[0].toFixed(2), +end[1].toFixed(2), +end[2].toFixed(2), W_CODE[w.key]]);
+        continue;
+      }
       if (hit) {
         const e = per[hit.id] || (per[hit.id] = { head: 0, body: 0, leg: 0 });
         e[hit.part]++;
@@ -370,9 +385,11 @@ export class GameClient {
         break;
       }
       case 'boom': {
-        this.render.removeNade(m.id); this.render.explosion(m.p);
-        const [dd, pan] = this.where(m.p[0], m.p[2]); play('boom', dd * 0.6, pan);
-        if (dd < 14) this.render.shake = Math.max(this.render.shake, (14 - dd) / 7);
+        if (m.id) this.render.removeNade(m.id);
+        this.render.explosion(m.p, !!m.small);
+        const [dd, pan] = this.where(m.p[0], m.p[2]); play(m.small ? 'pop' : 'boom', dd * 0.6, pan);
+        const r = m.small ? 7 : 14;
+        if (dd < r) this.render.shake = Math.max(this.render.shake, (r - dd) / (m.small ? 14 : 7));
         break;
       }
       case 'left': {
@@ -670,7 +687,7 @@ export class GameClient {
     $('hud-hp').textContent = Math.max(0, me.hp);
     const bar = $('hud-hpbar'); bar.style.width = Math.max(0, me.hp) + '%'; bar.classList.toggle('low', me.hp <= 30);
     const s = me.slots[me.cur];
-    $('hud-wname').textContent = w.name;
+    $('hud-wname').textContent = w.key === 'crossbow' ? (this.blastMode ? '유탄발사기 · 유탄' : '유탄발사기 · 기본 화살') : w.name;
     $('hud-ammo').innerHTML = w.melee ? '∞' : w.throwable ? `${s ? s.mag : 0}` : s ? `${s.mag}<small> / ${s.res}</small>` : '-';
     $('hud-ammo').classList.toggle('low', !!(s && w.mag && s.mag <= Math.ceil(w.mag * 0.2)));
     const slots = [1, 2, 3, 4].map(k => {
@@ -689,6 +706,7 @@ export class GameClient {
     xh.classList.toggle('hidden', scoped || !me.alive || w.key === 'sniper');
     $('xdot').classList.toggle('hidden', scoped || !me.alive);
     $('scope').classList.toggle('hidden', !scoped);
+    $('scope').classList.toggle('light', !!(scoped && w.lightScope));
     this.hitT -= dt; $('hitmark').classList.toggle('show', this.hitT > 0);
     this.centerT -= dt; $('center-msg').classList.toggle('hidden', this.centerT <= 0);
     this.dmgFlash = Math.max(0, this.dmgFlash - dt * 1.6);

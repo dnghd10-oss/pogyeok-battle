@@ -66,6 +66,7 @@ export function play(name, dist = 0, pan = 0) {
     case 'hurt': noise(o, t, 0.15, 400, 150, 1, 'lowpass', 0.7); tone(o, t, 0.12, 180, 90, 'sine', 0.3); break;
     case 'kill': tone(o, t, 0.08, 880, 880, 'triangle', 0.25); tone(o, t + 0.08, 0.14, 1320, 1320, 'triangle', 0.25); break;
     case 'nade': tone(o, t, 0.05, 500, 300, 'triangle', 0.15); break;
+    case 'pop': noise(o, t, 0.5, 2200, 80, 0.6, 'lowpass', 1.0); tone(o, t, 0.3, 140, 40, 'sine', 0.5); break;
     case 'boom': noise(o, t, 1.1, 1800, 60, 0.5, 'lowpass', 1.4); tone(o, t, 0.6, 90, 30, 'sine', 0.8); break;
     case 'pick': tone(o, t, 0.05, 600, 900, 'triangle', 0.18); tone(o, t + 0.07, 0.05, 900, 1200, 'triangle', 0.18); break;
     case 'spawn': tone(o, t, 0.2, 400, 800, 'sine', 0.18); break;
