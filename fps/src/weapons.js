@@ -10,6 +10,27 @@ export const WEAPONS = {
     spread: 0.006, bloom: 0.0045, bloomMax: 0.05, moveSpread: 0.035, airSpread: 0.12, crouchMul: 0.6, walkMul: 0.75,
     kick: 0.011, kickSide: 0.004, speed: 1.0, sound: 'rifle',
   },
+  // 샷건: 한 번에 산탄 8발. 한 발 한 발은 약하고, 가까울수록 세요
+  shotgun: {
+    key: 'shotgun', name: '샷건', slot: 1, auto: false, interval: 0.42, mag: 8, reserve: 32, reload: 2.6, pellets: 8, cone: 0.065,
+    dmg: { head: 14, body: 7, leg: 5 }, range: 60, falloffStart: 6, falloff: 0.06, minMul: 0.25,
+    spread: 0.008, bloom: 0.01, bloomMax: 0.03, moveSpread: 0.02, airSpread: 0.05, crouchMul: 0.85, walkMul: 0.9,
+    kick: 0.045, kickSide: 0.01, speed: 1.0, sound: 'shotgun',
+  },
+  // 석궁: 화살 한 발이 꽤 세요 (머리 한 발)
+  crossbow: {
+    key: 'crossbow', name: '석궁', slot: 1, auto: false, interval: 0.65, mag: 5, reserve: 25, reload: 2.4,
+    dmg: { head: 124, body: 62, leg: 45 }, range: 160, falloff: 0,
+    spread: 0.004, bloom: 0.006, bloomMax: 0.02, moveSpread: 0.04, airSpread: 0.12, crouchMul: 0.6, walkMul: 0.7,
+    kick: 0.02, kickSide: 0.004, speed: 0.97, sound: 'crossbow',
+  },
+  // 소총(지정사수 소총): 저격총보다 빠르고 조금 약해요. 오른쪽 클릭으로 1단계 조준
+  marksman: {
+    key: 'marksman', name: '소총', slot: 1, auto: false, interval: 0.9, mag: 10, reserve: 40, reload: 2.6,
+    dmg: { head: 160, body: 80, leg: 60 }, range: 220, falloff: 0,
+    spread: 0.012, scopedSpread: 0.0015, bloom: 0.01, bloomMax: 0.03, moveSpread: 0.05, airSpread: 0.15, crouchMul: 0.65, walkMul: 0.7,
+    kick: 0.035, kickSide: 0.005, speed: 0.95, scopeSpeed: 0.7, zoom: [45], sound: 'marksman',
+  },
   sniper: {
     key: 'sniper', name: '저격총', slot: 1, auto: false, interval: 1.35, mag: 5, reserve: 20, reload: 3.0,
     dmg: { head: 200, body: 110, leg: 75 }, range: 300, falloff: 0,
@@ -31,9 +52,10 @@ export const WEAPONS = {
     dmg: 110, radius: 6.5, fuse: 2.4, sound: 'nade',
   },
 };
-export const PRIMARIES = ['rifle', 'sniper'];
-export const W_CODE = { rifle: 1, sniper: 2, pistol: 3, knife: 4, nade: 5 };
-export const W_FROM = ['', 'rifle', 'sniper', 'pistol', 'knife', 'nade'];
+export const PRIMARIES = ['rifle', 'shotgun', 'crossbow', 'marksman', 'sniper'];
+// 연사 속도: 기관총 > 샷건 > 석궁 > 소총 > 저격총  /  한 발 피해(몸): 30 < 56(8발 합) < 62 < 80 < 110
+export const W_CODE = { rifle: 1, sniper: 2, pistol: 3, knife: 4, nade: 5, shotgun: 6, crossbow: 7, marksman: 8 };
+export const W_FROM = ['', 'rifle', 'sniper', 'pistol', 'knife', 'nade', 'shotgun', 'crossbow', 'marksman'];
 
 // 몸통 판정 상자들 (발 기준 높이). 앉으면 낮아져요
 export function hitboxes(x, y, z, crouch) {
@@ -80,7 +102,8 @@ export function damageFor(wkey, part, dist) {
   const w = WEAPONS[wkey];
   if (!w || !w.dmg) return 0;
   let d = w.dmg[part] || w.dmg.body;
-  if (w.falloff && dist > 20) d *= Math.max(0.6, 1 - (dist - 20) * w.falloff);
+  const fs = w.falloffStart ?? 20;
+  if (w.falloff && dist > fs) d *= Math.max(w.minMul ?? 0.6, 1 - (dist - fs) * w.falloff);
   return Math.round(d);
 }
 

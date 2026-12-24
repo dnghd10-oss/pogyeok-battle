@@ -4,7 +4,7 @@
 // =====================================================================
 import { World } from './maps.js';
 import { newBody, stepBody } from './physics.js';
-import { WEAPONS, W_CODE, W_FROM, damageFor, rayPlayer } from './weapons.js';
+import { WEAPONS, W_CODE, W_FROM, PRIMARIES, damageFor, rayPlayer, spreadDir } from './weapons.js';
 import { nadeStart, nadeRun } from './nade.js';
 import { botThink, newBrain, BOT_NAMES } from './bot.js';
 import { RESPAWN_SECONDS } from './config.js';
@@ -15,6 +15,9 @@ export function mulberry32(a) {
 
 const PROTECT = 2.5;
 const PICK_LIFE = 45;
+const MED_EVERY = 30;   // 치료제가 생기는 간격(초)
+const MED_HEAL = 10;    // 회복량
+const MED_MAX = 5;      // 맵에 동시에 있을 수 있는 수
 
 export class Sim {
   // cfg: { map, size, target, minutes, botLevel, fillBots }
@@ -35,6 +38,8 @@ export class Sim {
     this.seq = 1;
     this.worldT = 0;
     this.hitT = new Map();
+    this.meds = new Map();
+    this.medT = MED_EVERY;
   }
 
   // ---------------------------------------------------------- 참가자
@@ -60,7 +65,8 @@ export class Sim {
       for (let k = have; k < size; k++) {
         const n = this.botN++;
         const name = '봇 ' + BOT_NAMES[n % BOT_NAMES.length];
-        const pref = this.rng() < (level === 'easy' ? 0 : level === 'hard' ? 0.25 : 0.15) ? 'sniper' : 'rifle';
+        const pool = level === 'easy' ? ['rifle', 'rifle', 'shotgun', 'crossbow'] : ['rifle', 'rifle', 'shotgun', 'crossbow', 'marksman', level === 'hard' ? 'sniper' : 'rifle'];
+        const pref = pool[Math.floor(this.rng() * pool.length)];
         this.addPlayer({ id: 'b' + n, name, team, bot: true, level: level || 'normal', pref });
       }
     }
@@ -83,7 +89,7 @@ export class Sim {
   welcome(id) {
     return {
       t: 'welcome', you: id, cfg: this.cfg, r: this.rosterList(), score: this.score, left: this.limit - this.time,
-      pk: [...this.pickups.values()],
+      pk: [...this.pickups.values()], md: [...this.meds.values()],
     };
   }
 
@@ -119,7 +125,7 @@ export class Sim {
         this.throwNade(p, m.o, m.d);
         break;
       }
-      case 'pref': if (m.w === 'rifle' || m.w === 'sniper') p.pref = m.w; break;
+      case 'pref': if (PRIMARIES.includes(m.w)) p.pref = m.w; break;
     }
   }
 
@@ -129,16 +135,29 @@ export class Sim {
     const wkey = m.w;
     const W = WEAPONS[wkey];
     if (!W || W.throwable) return;
-    // 너무 빠른 연사 막기
-    const last = this.hitT.get(p.id) || -9;
+    // 너무 빠른 연사 막기 (같은 한 발(샷건 산탄)로 여러 명 맞히는 건 허용)
+    const last = this.hitT.get(p.id) || { t: -9, s: -1 };
     const now = this.time;
-    if (now - last < W.interval * 0.55) return;
-    this.hitT.set(p.id, now);
+    const same = m.s !== undefined && m.s === last.s;
+    if (!same && now - last.t < W.interval * 0.55) return;
+    if (!same) this.hitT.set(p.id, { t: now, s: m.s });
     const dist = Math.hypot(v.body.x - p.body.x, v.body.y - p.body.y, v.body.z - p.body.z);
     if (W.melee && dist > 3.2) return;
+    if (W.melee) { this.applyDamage(v, p, m.heavy ? W.heavy : W.dmg.body, wkey, false); return; }
+    if (W.pellets && m.pel) {
+      // 산탄: 부위별로 맞은 개수만큼 (최대 산탄 수까지)
+      let left = W.pellets, dmg = 0, head = false;
+      for (const part of ['head', 'body', 'leg']) {
+        const k = Math.max(0, Math.min(left, m.pel[part] | 0));
+        left -= k;
+        dmg += k * damageFor(wkey, part, dist);
+        if (part === 'head' && k > 0) head = true;
+      }
+      if (dmg > 0) this.applyDamage(v, p, dmg, wkey, head);
+      return;
+    }
     const part = ['head', 'body', 'leg'].includes(m.part) ? m.part : 'body';
-    let dmg = W.melee ? (m.heavy ? W.heavy : W.dmg.body) : damageFor(wkey, part, dist);
-    this.applyDamage(v, p, dmg, wkey, part === 'head' && !W.melee);
+    this.applyDamage(v, p, damageFor(wkey, part, dist), wkey, part === 'head');
   }
 
   applyDamage(v, a, dmg, wkey, head) {
@@ -225,20 +244,45 @@ export class Sim {
     }
   }
 
-  // ---------------------------------------------------------- 봇 사격
-  botShoot(p, eye, d, wkey) {
-    const W = WEAPONS[wkey];
-    const wall = this.world.raycast(eye, d, W.range).t;
-    let best = null;
-    for (const q of this.players.values()) {
-      if (!q.alive || q === p) continue;
-      const h = rayPlayer(eye, d, { x: q.body.x, y: q.body.y, z: q.body.z, crouch: q.body.crouch }, wall);
-      if (h && (!best || h.t < best.h.t)) best = { q, h };
+  spawnMed() {
+    if (this.meds.size >= MED_MAX) return;
+    const w = this.world;
+    for (let k = 0; k < 30; k++) {
+      const [x, z] = w.randomWalkable(this.rng, -w.hx + 4, w.hx - 4);
+      let ok = true;
+      for (const md of this.meds.values()) if (Math.hypot(md.p[0] - x, md.p[2] - z) < 6) ok = false;
+      if (!ok) continue;
+      const md = { id: 'm' + (this.seq++), p: [x, 0, z] };
+      this.meds.set(md.id, md);
+      this.out('*', { t: 'md+', md }, true);
+      return;
     }
-    const t = best ? best.h.t : wall;
-    this.fx.push([p.id, eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t, W_CODE[wkey]]);
+  }
+
+  // ---------------------------------------------------------- 봇 사격
+  botShoot(p, eye, d0, wkey, yaw, pitch, spread) {
+    const W = WEAPONS[wkey];
+    const n = W.pellets || 1;
+    const per = new Map();
+    for (let i = 0; i < n; i++) {
+      const d = n > 1 ? spreadDir(yaw, pitch, spread + W.cone, this.rng) : d0;
+      const wall = this.world.raycast(eye, d, W.range).t;
+      let best = null;
+      for (const q of this.players.values()) {
+        if (!q.alive || q === p) continue;
+        const h = rayPlayer(eye, d, { x: q.body.x, y: q.body.y, z: q.body.z, crouch: q.body.crouch }, wall);
+        if (h && (!best || h.t < best.h.t)) best = { q, h };
+      }
+      const t = best ? best.h.t : wall;
+      if (i === 0 || i % 3 === 0) this.fx.push([p.id, eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t, W_CODE[wkey]]);
+      if (best && best.q.team !== p.team) {
+        const e = per.get(best.q) || { dmg: 0, head: false };
+        e.dmg += damageFor(wkey, best.h.part, best.h.t); if (best.h.part === 'head') e.head = true;
+        per.set(best.q, e);
+      }
+    }
     if (this.time < p.protectUntil) p.protectUntil = 0;
-    if (best && best.q.team !== p.team) this.applyDamage(best.q, p, damageFor(wkey, best.h.part, best.h.t), wkey, best.h.part === 'head');
+    for (const [q, e] of per) this.applyDamage(q, p, e.dmg, wkey, e.head);
   }
 
   // ---------------------------------------------------------- 부활
@@ -296,6 +340,21 @@ export class Sim {
     }
     // 떨어진 무기 사라지기
     for (const pk of this.pickups.values()) if (this.time - pk.born > PICK_LIFE) { this.pickups.delete(pk.id); this.out('*', { t: 'pk-', id: pk.id }, true); }
+    // 치료제: 30초마다 랜덤한 곳에, 지나가면 체력 +10
+    this.medT -= dt;
+    if (this.medT <= 0) { this.medT = MED_EVERY; this.spawnMed(); }
+    for (const md of this.meds.values()) {
+      for (const p of this.players.values()) {
+        if (!p.alive || p.hp >= 100) continue;
+        const b = p.body;
+        if (Math.hypot(b.x - md.p[0], b.z - md.p[2]) < 0.9 && Math.abs(b.y - md.p[1]) < 1.2) {
+          p.hp = Math.min(100, p.hp + MED_HEAL);
+          this.meds.delete(md.id);
+          this.out('*', { t: 'md-', id: md.id, by: p.id, hp: p.hp }, true);
+          break;
+        }
+      }
+    }
     // 수류탄
     for (let i = this.nades.length - 1; i >= 0; i--) if (this.time >= this.nades[i].at) { const n = this.nades.splice(i, 1)[0]; this.explode(n); }
     if (this.time >= this.limit) this.checkEnd();

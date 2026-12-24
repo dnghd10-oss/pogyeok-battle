@@ -7,7 +7,7 @@ import { Sim } from './sim.js';
 import { GameClient } from './client.js';
 import { MAP_NAMES } from './maps.js';
 import { BOT_LEVELS } from './bot.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, PRIMARIES } from './weapons.js';
 import { STUDENT_NO_PATTERN, VERSION } from './config.js';
 import { initAudio, setVolume } from './audio.js';
 
@@ -20,7 +20,7 @@ const S = {
   online: false, me: null, rooms: [], lobbyTimer: null, room: null, game: null,
   settings: loadSettings(),
   practice: { map: 'warehouse', size: 3, level: 'normal', target: 30, minutes: 10, pref: 'rifle' },
-  pref: localStorage.getItem('fps-pref') || 'rifle',
+  pref: PRIMARIES.includes(localStorage.getItem('fps-pref')) ? localStorage.getItem('fps-pref') : 'rifle',
 };
 window.__S = S;
 
@@ -229,7 +229,7 @@ function hostOnJoin(room, id, info, link) {
   if (S.room !== room) { link.close(); return; }
   const team = smallerTeam(room);
   if (team < 0) { room.host.kick(id, '방이 가득 찼어요.'); return; }
-  const m = { id, uid: info.uid, name: String(info.name || '?').slice(0, 10), no: info.no, team, ready: false, pref: info.pref === 'sniper' ? 'sniper' : 'rifle', conn: link.kind };
+  const m = { id, uid: info.uid, name: String(info.name || '?').slice(0, 10), no: info.no, team, ready: false, pref: PRIMARIES.includes(info.pref) ? info.pref : 'rifle', conn: link.kind };
   room.members.push(m);
   room.links.set(id, link);
   if (room.started && S.game && S.game.sim) {
@@ -268,7 +268,7 @@ function hostOnMsg(room, id, m) {
     const t = m.team === 1 ? 1 : 0;
     if (room.members.filter(x => x.team === t).length < room.cfg.size) { mem.team = t; mem.ready = false; }
   } else if (m.t === 'rready') mem.ready = !!m.v;
-  else if (m.t === 'rpref') mem.pref = m.w === 'sniper' ? 'sniper' : 'rifle';
+  else if (m.t === 'rpref') mem.pref = PRIMARIES.includes(m.w) ? m.w : 'rifle';
   broadcastRoom(room);
 }
 

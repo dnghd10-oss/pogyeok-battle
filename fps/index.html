@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>총격 대작전</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=20261222">
+<link rel="stylesheet" href="css/style.css?v=20261223">
 </head>
 <body>
 <div id="app">
@@ -68,8 +68,8 @@
       <div id="room-wait" class="hidden wait">방장 컴퓨터와 연결하는 중... (최대 20초)</div>
       <div class="teams" id="room-teams"></div>
       <div class="row wrap"><span><b>내 주무기</b></span>
-        <div class="seg" id="room-pref"><button data-v="rifle">기관총</button><button data-v="sniper">저격총</button></div>
-        <span class="small muted">경기 중에 죽으면 1·2 키로 바꿀 수 있어요</span>
+        <div class="seg" id="room-pref"><button data-v="rifle">기관총</button><button data-v="shotgun">샷건</button><button data-v="crossbow">석궁</button><button data-v="marksman">소총</button><button data-v="sniper">저격총</button></div>
+        <span class="small muted">경기 중에 죽으면 1~5 키로 바꿀 수 있어요</span>
       </div>
       <div class="row end"><span class="small muted" id="room-hint"></span><button class="btn big primary hidden" id="btn-ready" style="width:auto">준비</button><button class="btn big primary hidden" id="btn-start" style="width:auto">게임 시작</button></div>
       <div class="small warn-text" id="room-net"></div>
@@ -81,11 +81,11 @@
     <div class="panel narrow">
       <h2>컴퓨터와 연습</h2>
       <p class="small muted">빈자리는 모두 컴퓨터(봇)가 채워요. 연습 경기는 랭킹에 저장되지 않아요.</p>
-      <div class="field"><span>맵</span><div class="seg" id="pr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button></div></div>
+      <div class="field"><span>맵</span><div class="seg" id="pr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button><button data-v="site">건설 현장</button><button data-v="harbor">항구 부두</button><button data-v="ruins">사막 유적</button></div></div>
       <div class="field"><span>인원</span><div class="seg" id="pr-size"><button data-v="1">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button><button data-v="5">5:5</button></div></div>
       <div class="field"><span>난이도</span><div class="seg" id="pr-level"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div></div>
       <div class="field"><span>목표</span><div class="seg" id="pr-target"><button data-v="10">10킬</button><button data-v="20">20킬</button><button data-v="30">30킬</button><button data-v="50">50킬</button></div></div>
-      <div class="field"><span>주무기</span><div class="seg" id="pr-pref"><button data-v="rifle">기관총</button><button data-v="sniper">저격총</button></div></div>
+      <div class="field"><span>주무기</span><div class="seg" id="pr-pref"><button data-v="rifle">기관총</button><button data-v="shotgun">샷건</button><button data-v="crossbow">석궁</button><button data-v="marksman">소총</button><button data-v="sniper">저격총</button></div></div>
       <div class="row end"><button class="btn" id="pr-back">뒤로</button><button class="btn primary" id="pr-start">시작</button></div>
     </div>
   </section>
@@ -116,13 +116,14 @@
       <div id="center-msg" class="hidden"></div>
       <div id="hud-prot" class="hidden">부활 보호 중</div>
       <div id="hud-reload" class="hidden">재장전 중...</div>
+      <div id="hud-heal" class="hidden">+10 HP</div>
       <div id="hud-pick" class="hidden"></div>
       <div id="hud-hpbox"><small>HP</small> <b id="hud-hp">100</b><div class="hpbar"><div id="hud-hpbar"></div></div></div>
       <div id="hud-ammobox"><div id="hud-slots"></div><small id="hud-wname"></small> <b id="hud-ammo"></b></div>
       <div id="scoreboard" class="hidden"></div>
       <div id="death" class="hidden"><div id="death-title"></div><div id="death-time"></div>
-        <div class="small">다음 부활 때 들고 나갈 주무기</div>
-        <div class="seg" id="death-pref"><button data-w="rifle">1 기관총</button><button data-w="sniper">2 저격총</button></div>
+        <div class="small">다음 부활 때 들고 나갈 주무기 (1~5 키)</div>
+        <div class="seg" id="death-pref"><button data-w="rifle">1 기관총</button><button data-w="shotgun">2 샷건</button><button data-w="crossbow">3 석궁</button><button data-w="marksman">4 소총</button><button data-w="sniper">5 저격총</button></div>
       </div>
       <div id="pause" class="hidden"><div class="pause-box">
         <h2>총격 대작전</h2>
@@ -146,7 +147,7 @@
     <h2>방 만들기</h2>
     <div class="field"><span>제목</span><input id="cr-title" maxlength="24" class="code-in" style="width:260px"></div>
     <div class="field"><span>인원</span><div class="seg" id="cr-size"><button data-v="1">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button><button data-v="5">5:5</button></div></div>
-    <div class="field"><span>맵</span><div class="seg" id="cr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button></div></div>
+    <div class="field"><span>맵</span><div class="seg" id="cr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button><button data-v="site">건설 현장</button><button data-v="harbor">항구 부두</button><button data-v="ruins">사막 유적</button></div></div>
     <div class="field"><span>목표</span><div class="seg" id="cr-target"><button data-v="20">20킬</button><button data-v="30">30킬</button><button data-v="40">40킬</button><button data-v="60">60킬</button><button data-v="80">80킬</button></div></div>
     <div class="field"><span>시간</span><div class="seg" id="cr-min"><button data-v="5">5분</button><button data-v="10">10분</button><button data-v="15">15분</button></div></div>
     <div class="field"><span>빈자리</span><div class="seg" id="cr-bots"><button data-v="0">비워 두기</button><button data-v="1">봇으로 채우기</button></div></div>
@@ -167,7 +168,7 @@
   <div id="toast" class="hidden"></div>
 </div>
 <div id="loading">불러오는 중...</div>
-<script src="js/config.js?v=20261222"></script>
-<script src="js/game.js?v=20261222"></script>
+<script src="js/config.js?v=20261223"></script>
+<script src="js/game.js?v=20261223"></script>
 </body>
 </html>

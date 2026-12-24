@@ -8,6 +8,7 @@ const TEAM_COL = [
   { shirt: 0xc8503c, pants: 0x5a2a27, helmet: 0x8c2f2a, band: 0xffb36b, tag: '#ff9b8a' },
 ];
 const SKIN = 0xf0c8a0;
+const PICK_COL = { rifle: 0xffd84a, shotgun: 0xff8a3d, crossbow: 0x7dff6a, marksman: 0x6ad8ff, sniper: 0xc58bff };
 
 // ------------------------------------------------------------ 그림(텍스처) 만들기
 function canvasTex(w, h, draw, repeat = true) {
@@ -57,6 +58,16 @@ const TEX = {
   }),
   stall: () => canvasTex(128, 64, (g, w, h) => { for (let x = 0; x < w; x += 16) { g.fillStyle = (x / 16) % 2 ? '#f4f0e6' : '#2f9e6a'; g.fillRect(x, 0, 16, h); } g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, h - 10, w, 10); }, false),
   car: (col) => canvasTex(128, 64, (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); g.fillStyle = '#2a3440'; g.fillRect(12, 6, w - 24, 22); g.fillStyle = '#222'; g.fillRect(10, h - 14, 26, 14); g.fillRect(w - 36, h - 14, 26, 14); }, false),
+  metal: () => canvasTex(128, 128, (g, w, h) => { speckle(g, w, h, '#6d7680', 300, 0.12); g.fillStyle = 'rgba(255,210,40,.9)'; for (let i = -h; i < w; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 + h, h); g.lineTo(i + h, h); g.fill(); } g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 20, w, h - 40); g.fillStyle = '#6d7680'; g.fillRect(0, 22, w, h - 44); }),
+  scaffold: () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#56616b'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a7b2bb'; g.lineWidth = 3; for (let x = 0; x <= w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } g.fillStyle = 'rgba(230,140,30,.9)'; g.fillRect(0, 0, w, 6); }),
+  pipe: () => canvasTex(128, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9aa3ab'); gr.addColorStop(0.5, '#c9d0d6'); gr.addColorStop(1, '#717a82'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(w / 2 - 3, 0, 6, h); }),
+  sand: () => canvasTex(128, 128, (g, w, h) => speckle(g, w, h, '#d9b77a', 900, 0.16)),
+  stone: () => canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#c4a473'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 ? -32 : 0; x < w; x += 64) { g.fillStyle = `hsl(${34 + Math.random() * 6},${35 + Math.random() * 10}%,${55 + Math.random() * 10}%)`; g.fillRect(x + 2, y + 2, 60, 28); }
+  }),
+  dirt: () => canvasTex(256, 256, (g, w, h) => speckle(g, w, h, '#a58a62', 2500, 0.15)),
+  concrete2: () => canvasTex(256, 256, (g, w, h) => { speckle(g, w, h, '#8e9396', 2000, 0.12); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(w, x); g.stroke(); } }),
   asphalt: () => canvasTex(256, 256, (g, w, h) => { speckle(g, w, h, '#5d6066', 2500, 0.16); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, h / 2 - 3, w * 0.4, 6); g.fillRect(w * 0.6, h / 2 - 3, w * 0.4, 6); }),
   brick: () => canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#9a7a62'; g.fillRect(0, 0, w, h);
@@ -114,6 +125,26 @@ export function gunModel(key, scale = 1) {
     g.add(box(0.06, 0.06, 0.3, 0x15171a, 0, 0.1, -0.05));
     g.add(box(0.075, 0.075, 0.04, 0x15171a, 0, 0.1, -0.21));
     g.add(box(0.06, 0.12, 0.25, 0x3f4a35, 0, -0.04, 0.35));
+    g.add(box(0.04, 0.1, 0.05, dark, 0, -0.1, 0.1));
+  } else if (key === 'shotgun') {
+    g.add(box(0.08, 0.1, 0.42, dark, 0, 0, 0));
+    g.add(box(0.06, 0.06, 0.5, mid, 0, 0.03, -0.42));
+    g.add(box(0.07, 0.06, 0.18, wood, 0, -0.04, -0.36));      // 펌프
+    g.add(box(0.06, 0.13, 0.26, wood, 0, -0.04, 0.3));
+    g.add(box(0.05, 0.12, 0.05, dark, 0, -0.1, 0.08));
+  } else if (key === 'crossbow') {
+    g.add(box(0.06, 0.08, 0.6, wood, 0, 0, -0.05));
+    g.add(box(0.6, 0.04, 0.05, dark, 0, 0.02, -0.34));          // 활 날개
+    g.add(box(0.58, 0.01, 0.01, 0xdddddd, 0, 0.03, -0.27));      // 시위
+    g.add(box(0.02, 0.02, 0.4, 0x6fd16a, 0, 0.06, -0.15));       // 화살
+    g.add(box(0.05, 0.12, 0.05, dark, 0, -0.1, 0.1));
+    g.add(box(0.06, 0.11, 0.2, wood, 0, -0.03, 0.32));
+  } else if (key === 'marksman') {
+    g.add(box(0.07, 0.09, 0.55, 0x4a4136, 0, 0, 0));
+    g.add(box(0.035, 0.035, 0.42, dark, 0, 0.02, -0.48));
+    g.add(box(0.05, 0.05, 0.2, 0x15171a, 0, 0.09, -0.04));
+    g.add(box(0.05, 0.14, 0.07, mid, 0, -0.11, -0.08));
+    g.add(box(0.06, 0.12, 0.24, 0x4a4136, 0, -0.03, 0.34));
     g.add(box(0.04, 0.1, 0.05, dark, 0, -0.1, 0.1));
   } else if (key === 'pistol') {
     g.add(box(0.05, 0.07, 0.22, dark, 0, 0, -0.04));
@@ -258,13 +289,14 @@ export class Renderer {
       outer: [TEX.outer(), 'world', 4], roof: [TEX.roof(), 'world', 2],
       container0: [TEX.container('#3f6fa8'), 'world', 2.6], container1: [TEX.container('#b4523a'), 'world', 2.6],
       building0: [TEX.building('#d9cbb4'), 'world', 3.2], building1: [TEX.building('#c9d3c0'), 'world', 3.2],
-      stall: [TEX.stall(), 'face', 1], car0: [TEX.car('#4f86c6'), 'face', 1], car1: [TEX.car('#d0a43a'), 'face', 1],
+      stall: [TEX.stall(), 'face', 1], metal: [TEX.metal(), 'world', 2], scaffold: [TEX.scaffold(), 'world', 2],
+      pipe: [TEX.pipe(), 'face', 1], sand: [TEX.sand(), 'world', 3], stone: [TEX.stone(), 'world', 2], car0: [TEX.car('#4f86c6'), 'face', 1], car1: [TEX.car('#d0a43a'), 'face', 1],
     };
     for (const [k, list] of Object.entries(groups)) {
       const [t, mode, sc] = spec[k] || [TEX.concrete(), 'world', 2];
       this.scene.add(new THREE.Mesh(boxesGeometry(list, mode, sc), mat(t)));
     }
-    const gt = (w.ground === 'brick' ? TEX.brick : TEX.asphalt)();
+    const gt = (TEX[w.ground] || TEX.asphalt)();
     gt.repeat.set(w.hx / 4, w.hz / 4);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(w.hx * 2, w.hz * 2), mat(gt));
     ground.rotation.x = -Math.PI / 2; this.scene.add(ground);
@@ -337,9 +369,18 @@ export class Renderer {
     }
   }
 
-  impact(p, n) {
+  impact(p, n, bolt) {
     this.burst(p, 5, [0.75, 0.72, 0.65], 1.6, 0.45);
     if (!n) return;
+    if (bolt) {
+      if (!this.bolts) this.bolts = [];
+      const m = box(0.025, 0.025, 0.4, 0x6fd16a);
+      m.position.set(p[0] + n[0] * 0.18, p[1] + n[1] * 0.18, p[2] + n[2] * 0.18);
+      m.lookAt(p[0] + n[0], p[1] + n[1], p[2] + n[2]);
+      this.scene.add(m); this.bolts.push(m);
+      if (this.bolts.length > 30) { const o = this.bolts.shift(); this.scene.remove(o); }
+      return;
+    }
     const i = this.decI; this.decI = (this.decI + 1) % this.decN;
     this.tmpV.set(n[0], n[1], n[2]);
     this.tmpQ.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.tmpV);
@@ -384,13 +425,29 @@ export class Renderer {
     if (this.pickups.has(pk.id)) return;
     const g = new THREE.Group();
     const m = gunModel(pk.w, 1.4); m.rotation.z = Math.PI / 2; m.position.y = 0.25; g.add(m);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.45, 24), new THREE.MeshBasicMaterial({ color: pk.w === 'sniper' ? 0x9cff6a : 0xffd84a, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.45, 24), new THREE.MeshBasicMaterial({ color: PICK_COL[pk.w] || 0xffd84a, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
     g.position.set(pk.p[0], pk.p[1], pk.p[2]);
     g.userData.m = m;
     this.scene.add(g); this.pickups.set(pk.id, g);
   }
   removePickup(id) { const g = this.pickups.get(id); if (g) { this.scene.remove(g); this.pickups.delete(id); } }
+
+  addMed(md) {
+    if (!this.meds) this.meds = new Map();
+    if (this.meds.has(md.id)) return;
+    const g = new THREE.Group();
+    const inner = new THREE.Group();
+    inner.add(box(0.5, 0.32, 0.36, 0xf4f4f4, 0, 0, 0));
+    inner.add(box(0.3, 0.08, 0.37, 0xe03a3a, 0, 0, 0.001)); inner.add(box(0.1, 0.24, 0.37, 0xe03a3a, 0, 0, 0.002));
+    inner.add(box(0.51, 0.08, 0.1, 0xe03a3a, 0, 0, 0)); inner.add(box(0.1, 0.08, 0.3, 0xe03a3a, 0, 0.13, 0));
+    inner.position.y = 0.45; g.add(inner);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.55, 24), new THREE.MeshBasicMaterial({ color: 0x5fe07a, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+    g.position.set(md.p[0], md.p[1], md.p[2]); g.userData.m = inner;
+    this.scene.add(g); this.meds.set(md.id, g);
+  }
+  removeMed(id) { const g = this.meds && this.meds.get(id); if (g) { this.scene.remove(g); this.meds.delete(id); } }
 
   addNade(id, path) {
     const m = gunModel('nade', 1.3); this.scene.add(m);
@@ -408,10 +465,10 @@ export class Renderer {
     this.vTeam = team;
     this.vModels = {};
     const C = TEAM_COL[team];
-    for (const k of ['rifle', 'sniper', 'pistol', 'knife', 'nade']) {
+    for (const k of ['rifle', 'shotgun', 'crossbow', 'marksman', 'sniper', 'pistol', 'knife', 'nade']) {
       const g = new THREE.Group();
       const gun = gunModel(k, 1);
-      const long = k === 'rifle' || k === 'sniper';
+      const long = ['rifle', 'sniper', 'shotgun', 'crossbow', 'marksman'].includes(k);
       if (long) { gun.position.z = -0.14; for (const ch of [...gun.children]) if (ch.position.z > 0.2) gun.remove(ch); }
       g.add(gun);
       // 팔 (오른손은 손잡이, 왼손은 총 앞쪽)
@@ -447,12 +504,12 @@ export class Renderer {
     if (vm.swing > 0) { const k = Math.sin(vm.swing * Math.PI); ry += k * 1.1; ox -= k * 0.15; oz -= k * 0.1; rz -= k * 0.4; }
     g.position.set(base[0] + bx + ox + vm.sway[0], base[1] + by + oy + vm.sway[1], base[2] + oz);
     g.rotation.set(rx, ry + 0.05, rz);
-    if (vm.flash > 0 && !vm.hidden && vm.key !== 'knife' && vm.key !== 'nade') {
+    if (vm.flash > 0 && !vm.hidden && vm.key !== 'knife' && vm.key !== 'nade' && vm.key !== 'crossbow') {
       this.flash.visible = true;
-      const len = (vm.key === 'sniper' ? 1.0 : vm.key === 'rifle' ? 0.78 : 0.2) * 0.72;
+      const len = ({ sniper: 1.0, rifle: 0.78, shotgun: 0.82, crossbow: 0.6, marksman: 0.84 }[vm.key] || 0.2) * 0.72;
       this.flash.position.set(g.position.x, g.position.y + 0.02, g.position.z - len);
       this.flash.material.rotation = Math.random() * 6;
-      this.flash.scale.setScalar(vm.key === 'pistol' ? 0.14 : 0.24);
+      this.flash.scale.setScalar(vm.key === 'pistol' ? 0.14 : vm.key === 'shotgun' ? 0.34 : 0.24);
     } else this.flash.visible = false;
   }
 
@@ -517,6 +574,7 @@ export class Renderer {
     // 떨어진 무기 빙글빙글
     const t = performance.now() / 1000;
     for (const g of this.pickups.values()) { g.userData.m.rotation.y = t * 1.5; g.userData.m.position.y = 0.25 + Math.sin(t * 3) * 0.05; }
+    if (this.meds) for (const g of this.meds.values()) { g.userData.m.rotation.y = t * 1.2; g.userData.m.position.y = 0.45 + Math.sin(t * 2.5) * 0.08; }
     // 수류탄
     for (const n of this.nades.values()) {
       const k = Math.min(n.path.length - 1, Math.floor((performance.now() - n.t0) / (1000 / 30)));

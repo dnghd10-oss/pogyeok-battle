@@ -48,6 +48,11 @@ export function play(name, dist = 0, pan = 0) {
     case 'rifle': noise(o, t, 0.16, 5000, 300, 0.8, 'lowpass', 0.9); tone(o, t, 0.08, 160, 50, 'square', 0.25); break;
     case 'pistol': noise(o, t, 0.12, 6000, 500, 0.7, 'lowpass', 0.7); tone(o, t, 0.06, 240, 80, 'square', 0.18); break;
     case 'sniper': noise(o, t, 0.55, 3500, 120, 0.6, 'lowpass', 1.2); tone(o, t, 0.3, 120, 35, 'sawtooth', 0.35); noise(o, t + 0.05, 0.6, 900, 100, 0.5, 'lowpass', 0.25); break;
+    case 'shotgun': noise(o, t, 0.35, 2500, 100, 0.5, 'lowpass', 1.3); tone(o, t, 0.15, 110, 40, 'square', 0.35); break;
+    case 'pump': noise(o, t, 0.06, 2000, 800, 1, 'bandpass', 0.3); noise(o, t + 0.14, 0.06, 1500, 600, 1, 'bandpass', 0.3); break;
+    case 'crossbow': tone(o, t, 0.12, 300, 90, 'triangle', 0.4); noise(o, t, 0.15, 4000, 1500, 2, 'bandpass', 0.25); break;
+    case 'marksman': noise(o, t, 0.3, 4000, 200, 0.7, 'lowpass', 1.0); tone(o, t, 0.15, 150, 45, 'square', 0.3); break;
+    case 'heal': [660, 880, 1100].forEach((f, i) => tone(o, t + i * 0.07, 0.12, f, f, 'sine', 0.2)); break;
     case 'bolt': tone(o, t, 0.04, 900, 600, 'square', 0.12); tone(o, t + 0.25, 0.05, 700, 500, 'square', 0.12); break;
     case 'knife': noise(o, t, 0.18, 3000, 9000, 2, 'bandpass', 0.35); break;
     case 'stab': noise(o, t, 0.1, 600, 200, 1, 'lowpass', 0.6); break;

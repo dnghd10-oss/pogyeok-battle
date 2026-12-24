@@ -149,3 +149,5 @@ table.rank tr.me { background: #FFF6DD; }
 .res-box .sb-team td.delta { color: #ffe27a; font-weight: 700; }
 #death .seg button.on { color: #fff; }
 #hud .t0 { color: #8cc4ff; } #hud .t1 { color: #ff9b8a; }
+#hud-heal { position: absolute; left: 30px; bottom: 100px; font-size: 26px; color: #5fe07a; animation: pop .3s; }
+#xdot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #ff3b3b; box-shadow: 0 0 0 1px rgba(0,0,0,.7); }

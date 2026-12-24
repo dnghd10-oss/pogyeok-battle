@@ -70,9 +70,10 @@ export function botThink(sim, p, dt) {
     // 3) 움직임: 좌우로 피하기
     br.strafeT -= dt;
     if (br.strafeT <= 0) { br.strafeT = 0.5 + rng() * 1.2; br.strafe = rng() < 0.5 ? -1 : 1; if (rng() < 0.2) br.strafe = 0; }
-    const isSniper = p.primary === 'sniper';
+    const isSniper = p.primary === 'sniper' || p.primary === 'marksman';
     inp.s = isSniper ? 0 : br.strafe;
     if (dist > 25 && !isSniper) inp.f = 0.6;
+    if (p.primary === 'shotgun' && dist > 7) { inp.f = 1; inp.s *= 0.5; }
     if (p.level === 'hard' && dist > 12) { br.crouchT -= dt; if (br.crouchT < -1.5) br.crouchT = 1 + rng(); inp.crouch = br.crouchT > 0; }
 
     // 4) 사격
@@ -83,9 +84,9 @@ export function botThink(sim, p, dt) {
       else {
         br.fireCD = wpn.interval * (isSniper ? 1.6 : 1);
         p.mag--;
-        let spread = isSniper ? wpn.scopedSpread * 4 : wpn.spread + (inp.s ? wpn.moveSpread * 0.5 : 0) + br.burst * wpn.bloom * 0.5;
+        let spread = isSniper ? wpn.scopedSpread * 4 : wpn.key === 'marksman' ? wpn.scopedSpread * 3 : wpn.spread + (inp.s ? wpn.moveSpread * 0.5 : 0) + br.burst * wpn.bloom * 0.5;
         const d = spreadDir(b.yaw, b.pitch, spread, rng);
-        sim.botShoot(p, eye, d, wpn.key);
+        sim.botShoot(p, eye, d, wpn.key, b.yaw, b.pitch, spread);
         br.burst++;
         if (!isSniper && br.burst >= L.burst[0] + Math.floor(rng() * (L.burst[1] - L.burst[0] + 1))) { br.burst = 0; br.pauseT = L.pause * (0.6 + rng() * 0.8); }
       }
@@ -103,6 +104,12 @@ export function botThink(sim, p, dt) {
   if (!br.path || br.pathT <= 0 || br.pi >= br.path.length) {
     let gx, gz;
     if (br.hurtBy && sim.time - br.hurtT < 3) { const a = sim.players.get(br.hurtBy); if (a) { gx = a.body.x; gz = a.body.z; } }
+    if (gx === undefined && p.hp < 60 && sim.meds && sim.meds.size) {
+      // 체력이 낮으면 가까운 치료제로
+      let best = null, bd = 25;
+      for (const md of sim.meds.values()) { const d = Math.hypot(md.p[0] - b.x, md.p[2] - b.z); if (d < bd) { bd = d; best = md; } }
+      if (best) { gx = best.p[0]; gz = best.p[2]; }
+    }
     if (gx === undefined && seenRecent) { gx = br.seen.x; gz = br.seen.z; }
     if (gx === undefined) {
       if (!br.goal || Math.hypot(br.goal[0] - b.x, br.goal[1] - b.z) < 2 || br.pathT < -8) {

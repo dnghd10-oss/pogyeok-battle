@@ -3,7 +3,7 @@
 // =====================================================================
 import { World } from './maps.js';
 import { newBody, stepBody } from './physics.js';
-import { WEAPONS, W_CODE, W_FROM, rayPlayer, spreadDir, dirOf } from './weapons.js';
+import { WEAPONS, W_CODE, W_FROM, PRIMARIES, rayPlayer, spreadDir, dirOf } from './weapons.js';
 import { nadeRun } from './nade.js';
 import { Renderer } from './render.js';
 import { play, initAudio } from './audio.js';
@@ -34,6 +34,8 @@ export class GameClient {
     this.remotes = new Map();
     this.pickups = new Map();
     for (const pk of w.pk || []) this.addPickup(pk);
+    this.meds = new Map();
+    for (const md of w.md || []) { this.meds.set(md.id, md); this.render.addMed(md); }
     this.interpDelay = o.relay ? 260 : 110;
     this.me = { alive: false, hp: 100, body: newBody(0, 0, 0), slots: {}, cur: 1, prev: 2, deadAt: 0, respawnIn: 0 };
     this.keys = {}; this.mouse = [false, false, false]; this.mouseEdge = [false, false, false];
@@ -64,7 +66,7 @@ export class GameClient {
     this.h = {
       kd: (e) => {
         if (!this.running) return;
-        if (['Tab', 'Space', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyC'].includes(e.code)) e.preventDefault();
+        if (['Tab', 'Space', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyC'].includes(e.code)) e.preventDefault();
         if (e.code === 'Escape' && document.pointerLockElement) { document.exitPointerLock(); return; }
         if (e.repeat) return;
         this.keys[e.code] = true;
@@ -133,8 +135,8 @@ export class GameClient {
   onKey(code) {
     if (code === 'Tab') return;
     if (!this.me.alive) {
-      if (code === 'Digit1') this.setPref('rifle');
-      if (code === 'Digit2') this.setPref('sniper');
+      const k = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4 }[code];
+      if (k !== undefined) this.setPref(PRIMARIES[k]);
       return;
     }
     if (code === 'Digit1') this.switchTo(1);
@@ -216,19 +218,36 @@ export class GameClient {
     if (s.mag <= 0) { if (s.res > 0) this.startReload(); else { play('empty'); this.fireCD = 0.25; } return; }
     s.mag--;
     this.fireCD = w.interval;
+    this.shotSeq = (this.shotSeq || 0) + 1;
     const o = this.eye();
-    const d = spreadDir(b.yaw, b.pitch, this.spread());
-    const wall = this.world.raycast(o, d, w.range);
-    const hit = this.traceEnemies(o, d, wall.t);
-    const t = hit ? hit.t : wall.t;
-    const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
-    if (hit) {
-      this.o.send({ t: 'hit', v: hit.id, w: w.key, part: hit.part }, true);
-      this.hitMark(hit.part === 'head');
-      this.render.hitSpark(end, hit.part === 'head');
-    } else if (wall.n && t < w.range) this.render.impact(end, wall.n);
-    this.render.tracer(this.render.muzzleWorld(), end, w.key === 'sniper' ? [0.8, 0.95, 1] : [1, 0.85, 0.4]);
-    if (this.fxOut.length < 4) this.fxOut.push([+end[0].toFixed(2), +end[1].toFixed(2), +end[2].toFixed(2), W_CODE[w.key]]);
+    const n = w.pellets || 1;
+    const per = {};   // 맞은 사람별 부위 개수 (샷건은 여러 발)
+    let anyHead = false, fxn = 0;
+    const muzzle = this.render.muzzleWorld();
+    const tcol = w.key === 'sniper' || w.key === 'marksman' ? [0.8, 0.95, 1] : w.key === 'crossbow' ? [0.6, 1, 0.5] : [1, 0.85, 0.4];
+    for (let i = 0; i < n; i++) {
+      const sp = this.spread() + (w.cone ? w.cone : 0);
+      const d = spreadDir(b.yaw, b.pitch, sp);
+      const wall = this.world.raycast(o, d, w.range);
+      const hit = this.traceEnemies(o, d, wall.t);
+      const t = hit ? hit.t : wall.t;
+      const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+      if (hit) {
+        const e = per[hit.id] || (per[hit.id] = { head: 0, body: 0, leg: 0 });
+        e[hit.part]++;
+        if (hit.part === 'head') anyHead = true;
+        this.render.hitSpark(end, hit.part === 'head');
+      } else if (wall.n && t < w.range) this.render.impact(end, wall.n, w.key === 'crossbow');
+      if (i < 4) this.render.tracer(muzzle, end, tcol);
+      if (fxn < 3 && this.fxOut.length < 4 && (i === 0 || n > 1 && i % 3 === 0)) { fxn++; this.fxOut.push([+end[0].toFixed(2), +end[1].toFixed(2), +end[2].toFixed(2), W_CODE[w.key]]); }
+    }
+    const ids = Object.keys(per);
+    for (const id of ids) {
+      const e = per[id];
+      if (n > 1) this.o.send({ t: 'hit', v: id, w: w.key, pel: e, s: this.shotSeq }, true);
+      else this.o.send({ t: 'hit', v: id, w: w.key, part: e.head ? 'head' : e.body ? 'body' : 'leg', s: this.shotSeq }, true);
+    }
+    if (ids.length) this.hitMark(anyHead);
     play(w.sound);
     // 반동
     const k = w.kick * (0.8 + Math.random() * 0.4) * (b.crouch ? 0.75 : 1);
@@ -238,8 +257,8 @@ export class GameClient {
     this.bloom = Math.min(w.bloomMax, this.bloom + w.bloom);
     this.kick = 1; this.flashT = 0.05; this.lastShotT = performance.now();
     if (w.key === 'sniper') { this.scope = 0; setTimeout(() => play('bolt'), 250); }
-    if (s.mag === 0 && s.res > 0 && w.key !== 'sniper') setTimeout(() => { if (this.me.alive && this.curKey() === w.key) this.startReload(); }, 250);
-    if (s.mag === 0 && w.key === 'sniper' && s.res > 0) setTimeout(() => { if (this.me.alive && this.curKey() === 'sniper') this.startReload(); }, 600);
+    if (w.key === 'shotgun') setTimeout(() => play('pump'), 200);
+    if (s.mag === 0 && s.res > 0) setTimeout(() => { if (this.me.alive && this.curKey() === w.key) this.startReload(); }, w.key === 'sniper' ? 600 : 250);
   }
 
   swingAttack(heavy) {
@@ -331,6 +350,13 @@ export class GameClient {
       case 'kill': this.onKill(m); break;
       case 'pk+': this.addPickup(m.pk); break;
       case 'pk-': this.pickups.delete(m.id); this.render.removePickup(m.id); break;
+      case 'md+': this.meds.set(m.md.id, m.md); this.render.addMed(m.md); break;
+      case 'md-': {
+        this.meds.delete(m.id); this.render.removeMed(m.id);
+        const ro = this.roster.get(m.by); if (ro) ro.hp = m.hp;
+        if (m.by === this.myId) { this.me.hp = m.hp; play('heal'); this.healT = 1.2; }
+        break;
+      }
       case 'got': {
         this.me.slots[1] = { key: m.w, mag: m.mag, res: m.res };
         this.me.cur = 0; this.switchTo(1);
@@ -383,10 +409,11 @@ export class GameClient {
       const fd = dirOf(r.cur.yaw, r.cur.pitch);
       const from = [r.cur.x + fd[0] * 0.6, r.cur.y + (r.cur.crouch ? 1.0 : 1.45), r.cur.z + fd[2] * 0.6];
       const end = [f[1], f[2], f[3]];
-      this.render.tracer(from, end, wkey === 'sniper' ? [0.8, 0.95, 1] : [1, 0.8, 0.35]);
+      this.render.tracer(from, end, wkey === 'sniper' || wkey === 'marksman' ? [0.8, 0.95, 1] : wkey === 'crossbow' ? [0.6, 1, 0.5] : [1, 0.8, 0.35]);
       this.render.impact(end, null);
       const [dd, pan] = this.where(r.cur.x, r.cur.z);
-      if (wkey !== 'knife') play(wkey === 'sniper' ? 'sniper' : wkey === 'pistol' ? 'pistol' : 'rifle', dd, pan);
+      const snd = (WEAPONS[wkey] || WEAPONS.rifle).sound;
+      if (wkey !== 'knife' && !(r.lastSnd && now - r.lastSnd < 60)) { r.lastSnd = now; play(snd, dd, pan); }
       r.reveal = now;
     }
   }
@@ -510,6 +537,8 @@ export class GameClient {
       g.fillStyle = mate ? '#6fd0ff' : '#ff5a4a';
       g.beginPath(); g.arc(tx(r.cur.x), tz(r.cur.z), mate ? 3.5 : 4, 0, 7); g.fill();
     }
+    g.fillStyle = '#5fe07a';
+    for (const md of this.meds.values()) { const x = tx(md.p[0]), z = tz(md.p[2]); g.fillRect(x - 4, z - 1.5, 8, 3); g.fillRect(x - 1.5, z - 4, 3, 8); }
     const b = this.me.body;
     g.save(); g.translate(tx(b.x), tz(b.z)); g.rotate(-b.yaw);
     g.fillStyle = '#ffe14a'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(-5, 5); g.closePath(); g.fill();
@@ -658,13 +687,15 @@ export class GameClient {
     const xh = $('xhair');
     xh.style.setProperty('--gap', gap.toFixed(1) + 'px');
     xh.classList.toggle('hidden', scoped || !me.alive || w.key === 'sniper');
-    $('xdot').classList.toggle('hidden', !(w.key === 'sniper' && !scoped && me.alive));
+    $('xdot').classList.toggle('hidden', scoped || !me.alive);
     $('scope').classList.toggle('hidden', !scoped);
     this.hitT -= dt; $('hitmark').classList.toggle('show', this.hitT > 0);
     this.centerT -= dt; $('center-msg').classList.toggle('hidden', this.centerT <= 0);
     this.dmgFlash = Math.max(0, this.dmgFlash - dt * 1.6);
     $('vignette').style.opacity = Math.max(this.dmgFlash, me.alive && me.hp <= 30 ? 0.35 : 0).toFixed(2);
     $('hud-prot').classList.toggle('hidden', !(me.alive && now < this.protUntil));
+    this.healT = (this.healT || 0) - dt;
+    $('hud-heal').classList.toggle('hidden', !(this.healT > 0));
     $('hud-reload').classList.toggle('hidden', !(this.reloadT > 0));
     // 줍기 안내
     const pk = me.alive ? this.nearPickup() : null;
