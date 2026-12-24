@@ -1,0 +1,8 @@
+{
+  "name": "fps-battle",
+  "private": true,
+  "description": "총격 대작전 - 개발용 (게임만 쓸 때는 필요 없어요)",
+  "scripts": { "build": "sh build.sh" },
+  "dependencies": { "three": "0.170.0", "@supabase/supabase-js": "^2" },
+  "devDependencies": { "esbuild": "*" }
+}

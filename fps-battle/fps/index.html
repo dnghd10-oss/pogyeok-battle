@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>총격 대작전</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css?v=20261223">
+</head>
+<body>
+<div id="app">
+
+  <!-- 로그인 -->
+  <section class="screen" id="scr-login">
+    <div class="panel narrow center">
+      <h1 class="logo">총격 대작전</h1>
+      <p class="muted">5:5 팀 데스매치 · 목표 킬 수를 먼저 채우는 팀이 이겨요</p>
+      <form id="login-form" class="form" autocomplete="off">
+        <label>학번 <input id="in-no" inputmode="numeric" placeholder="예: 10101"></label>
+        <label>이름 <input id="in-name" placeholder="예: 홍길동"></label>
+        <button class="btn primary big" id="btn-login">로그인</button>
+        <div class="err" id="login-err"></div>
+        <p class="small muted">포격 대작전과 같은 학번·이름으로 들어와요. 처음이면 자동으로 가입돼요.</p>
+        <button type="button" class="btn link" id="btn-practice-login">로그인 없이 컴퓨터와 연습하기</button>
+      </form>
+      <div id="login-off" class="hidden">
+        <p>온라인 설정이 아직 없어서 <b>연습 모드</b>만 할 수 있어요.</p>
+        <button class="btn primary big" id="btn-practice-off">컴퓨터와 연습하기</button>
+      </div>
+      <p class="small muted" id="ver"></p>
+    </div>
+  </section>
+
+  <!-- 대기실 -->
+  <section class="screen" id="scr-lobby">
+    <div class="topbar">
+      <div><b id="me-name"></b><div class="small muted" id="me-stats"></div></div>
+      <nav>
+        <button class="btn" id="btn-practice">컴퓨터와 연습</button>
+        <button class="btn" id="btn-rank">랭킹</button>
+        <button class="btn" id="btn-settings">설정</button>
+        <button class="btn ghost" id="btn-logout">로그아웃</button>
+      </nav>
+    </div>
+    <div class="panel">
+      <div class="row between">
+        <h2>방 목록 <span class="small muted" id="room-count"></span></h2>
+        <div class="row" style="margin:0">
+          <input id="in-code" class="code-in" placeholder="방 코드 6글자" maxlength="6">
+          <button class="btn" id="btn-code">코드로 입장</button>
+          <button class="btn" id="btn-refresh">새로고침</button>
+          <button class="btn primary" id="btn-create">방 만들기</button>
+        </div>
+      </div>
+      <div class="room-list" id="room-list"></div>
+    </div>
+    <div class="panel small muted">
+      <b>조작법</b> · 이동 W A S D · 점프 Space · 앉기 C (전체 화면에서는 Ctrl도 돼요) · 조용히 걷기 Shift · 사격 왼쪽 클릭 · 저격 조준 오른쪽 클릭 ·
+      재장전 R · 무기 1 주무기 2 권총 3 칼 4 수류탄 · 이전 무기 Q · 무기 줍기 E · 버리기 G · 점수판 Tab · 메뉴 Esc
+    </div>
+  </section>
+
+  <!-- 방 -->
+  <section class="screen" id="scr-room">
+    <div class="panel">
+      <div class="row between"><h2 id="room-title">방</h2><button class="btn ghost" id="btn-leave">나가기</button></div>
+      <div id="room-info" class="small"></div>
+      <div id="room-wait" class="hidden wait">방장 컴퓨터와 연결하는 중... (최대 20초)</div>
+      <div class="teams" id="room-teams"></div>
+      <div class="row wrap"><span><b>내 주무기</b></span>
+        <div class="seg" id="room-pref"><button data-v="rifle">기관총</button><button data-v="shotgun">샷건</button><button data-v="crossbow">석궁</button><button data-v="marksman">소총</button><button data-v="sniper">저격총</button></div>
+        <span class="small muted">경기 중에 죽으면 1~5 키로 바꿀 수 있어요</span>
+      </div>
+      <div class="row end"><span class="small muted" id="room-hint"></span><button class="btn big primary hidden" id="btn-ready" style="width:auto">준비</button><button class="btn big primary hidden" id="btn-start" style="width:auto">게임 시작</button></div>
+      <div class="small warn-text" id="room-net"></div>
+    </div>
+  </section>
+
+  <!-- 연습 -->
+  <section class="screen" id="scr-practice">
+    <div class="panel narrow">
+      <h2>컴퓨터와 연습</h2>
+      <p class="small muted">빈자리는 모두 컴퓨터(봇)가 채워요. 연습 경기는 랭킹에 저장되지 않아요.</p>
+      <div class="field"><span>맵</span><div class="seg" id="pr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button><button data-v="site">건설 현장</button><button data-v="harbor">항구 부두</button><button data-v="ruins">사막 유적</button></div></div>
+      <div class="field"><span>인원</span><div class="seg" id="pr-size"><button data-v="1">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button><button data-v="5">5:5</button></div></div>
+      <div class="field"><span>난이도</span><div class="seg" id="pr-level"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div></div>
+      <div class="field"><span>목표</span><div class="seg" id="pr-target"><button data-v="10">10킬</button><button data-v="20">20킬</button><button data-v="30">30킬</button><button data-v="50">50킬</button></div></div>
+      <div class="field"><span>주무기</span><div class="seg" id="pr-pref"><button data-v="rifle">기관총</button><button data-v="shotgun">샷건</button><button data-v="crossbow">석궁</button><button data-v="marksman">소총</button><button data-v="sniper">저격총</button></div></div>
+      <div class="row end"><button class="btn" id="pr-back">뒤로</button><button class="btn primary" id="pr-start">시작</button></div>
+    </div>
+  </section>
+
+  <!-- 랭킹 -->
+  <section class="screen" id="scr-rank">
+    <div class="panel">
+      <div class="row between"><h2>총격 대작전 랭킹</h2><button class="btn" id="rank-back">대기실로</button></div>
+      <p class="small muted">점수: 사람을 처치하면 +2, 헤드샷 처치는 +1 더, 팀 승리 +10, 참가 +2</p>
+      <table class="rank"><thead><tr><th>순위</th><th>이름</th><th>점수</th><th>경기</th><th>승</th><th>킬</th><th>데스</th><th>K/D</th><th>헤드샷</th></tr></thead><tbody id="rank-body"></tbody></table>
+    </div>
+  </section>
+
+  <!-- 게임 -->
+  <section class="screen" id="scr-game">
+    <canvas id="game-canvas"></canvas>
+    <div id="hud">
+      <div id="vignette"></div>
+      <div id="scope"><div class="scope-hole"></div><div class="scope-h"></div><div class="scope-v"></div></div>
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div id="hud-top"><span class="sb t0"><small>블루</small> <b id="sc-b">0</b></span><span class="mid"><b id="hud-time">10:00</b><small id="sc-target"></small></span><span class="sb t1"><b id="sc-r">0</b> <small>레드</small></span></div>
+      <div id="hud-feed"></div>
+      <div id="xhair"><i class="l"></i><i class="r"></i><i class="u"></i><i class="d"></i></div>
+      <div id="xdot" class="hidden"></div>
+      <div id="hitmark"><i></i><i></i><i></i><i></i></div>
+      <div id="enemy-name"></div>
+      <div id="dmg-ind"></div>
+      <div id="center-msg" class="hidden"></div>
+      <div id="hud-prot" class="hidden">부활 보호 중</div>
+      <div id="hud-reload" class="hidden">재장전 중...</div>
+      <div id="hud-heal" class="hidden">+10 HP</div>
+      <div id="hud-pick" class="hidden"></div>
+      <div id="hud-hpbox"><small>HP</small> <b id="hud-hp">100</b><div class="hpbar"><div id="hud-hpbar"></div></div></div>
+      <div id="hud-ammobox"><div id="hud-slots"></div><small id="hud-wname"></small> <b id="hud-ammo"></b></div>
+      <div id="scoreboard" class="hidden"></div>
+      <div id="death" class="hidden"><div id="death-title"></div><div id="death-time"></div>
+        <div class="small">다음 부활 때 들고 나갈 주무기 (1~5 키)</div>
+        <div class="seg" id="death-pref"><button data-w="rifle">1 기관총</button><button data-w="shotgun">2 샷건</button><button data-w="crossbow">3 석궁</button><button data-w="marksman">4 소총</button><button data-w="sniper">5 저격총</button></div>
+      </div>
+      <div id="pause" class="hidden"><div class="pause-box">
+        <h2>총격 대작전</h2>
+        <button class="btn primary big" id="pause-resume">클릭해서 시작 / 계속하기</button>
+        <label class="opt">마우스 감도 <input type="range" id="opt-sens" min="0.2" max="3" step="0.1"> <span id="opt-sens-v"></span></label>
+        <input type="range" id="opt-vol" class="hidden">
+        <p class="small muted">W A S D 이동 · Space 점프 · C 앉기 · Shift 조용히 걷기 · 클릭 사격 · 오른쪽 클릭 저격 조준<br>R 재장전 · 1~4 무기 · Q 이전 무기 · E 줍기 · G 버리기 · Tab 점수판 · Esc 메뉴</p>
+        <button class="btn" id="pause-quit">게임 나가기</button>
+      </div></div>
+    </div>
+    <div id="result" class="hidden"><div class="res-box">
+      <div id="res-title" class="res-title"></div><div id="res-sub" class="muted"></div>
+      <div id="res-body" class="res-teams"></div>
+      <p class="small muted" id="res-note"></p>
+      <button class="btn primary big" id="res-ok">확인</button>
+    </div></div>
+  </section>
+
+  <!-- 방 만들기 -->
+  <div class="dlg hidden" id="dlg-create"><div class="panel narrow">
+    <h2>방 만들기</h2>
+    <div class="field"><span>제목</span><input id="cr-title" maxlength="24" class="code-in" style="width:260px"></div>
+    <div class="field"><span>인원</span><div class="seg" id="cr-size"><button data-v="1">1:1</button><button data-v="2">2:2</button><button data-v="3">3:3</button><button data-v="4">4:4</button><button data-v="5">5:5</button></div></div>
+    <div class="field"><span>맵</span><div class="seg" id="cr-map"><button data-v="warehouse">보급 창고</button><button data-v="alley">골목 시장</button><button data-v="site">건설 현장</button><button data-v="harbor">항구 부두</button><button data-v="ruins">사막 유적</button></div></div>
+    <div class="field"><span>목표</span><div class="seg" id="cr-target"><button data-v="20">20킬</button><button data-v="30">30킬</button><button data-v="40">40킬</button><button data-v="60">60킬</button><button data-v="80">80킬</button></div></div>
+    <div class="field"><span>시간</span><div class="seg" id="cr-min"><button data-v="5">5분</button><button data-v="10">10분</button><button data-v="15">15분</button></div></div>
+    <div class="field"><span>빈자리</span><div class="seg" id="cr-bots"><button data-v="0">비워 두기</button><button data-v="1">봇으로 채우기</button></div></div>
+    <div class="field"><span>봇</span><div class="seg" id="cr-level"><button data-v="easy">쉬움</button><button data-v="normal">보통</button><button data-v="hard">어려움</button></div></div>
+    <p class="small muted">방장 컴퓨터가 경기 판정을 맡아요. 가장 빠른 컴퓨터(예: 선생님 컴퓨터)가 방장이 되면 좋아요.</p>
+    <div class="row end"><button class="btn" id="cr-cancel">취소</button><button class="btn primary" id="cr-ok">만들기</button></div>
+  </div></div>
+
+  <!-- 설정 -->
+  <div class="dlg hidden" id="dlg-settings"><div class="panel narrow">
+    <h2>설정</h2>
+    <label class="opt">마우스 감도 <input type="range" id="set-sens" min="0.2" max="3" step="0.1"> <span id="set-sens-v"></span></label>
+    <label class="opt">소리 크기 <input type="range" id="set-vol" min="0" max="1" step="0.05"></label>
+    <label class="opt"><input type="checkbox" id="set-low"> 그래픽 낮게 (느린 컴퓨터용)</label>
+    <div class="row end"><button class="btn primary" id="set-ok">확인</button></div>
+  </div></div>
+
+  <div id="toast" class="hidden"></div>
+</div>
+<div id="loading">불러오는 중...</div>
+<script src="js/config.js?v=20261223"></script>
+<script src="js/game.js?v=20261223"></script>
+</body>
+</html>
